@@ -16,3 +16,7 @@ Or build it in Android Studio: open this folder, let it sync, then Build > Build
 - The app lives in `app/src/main/assets/index.html`. Prices are saved inside the app on the phone.
 - Every build is signed with the key in `app/debug.keystore`, so a newer APK installs over an older one and keeps your saved prices. This is a debug key, so keep the repository private.
 - Sharing: in the app, Share > Send prices makes a message you can send on WhatsApp. A friend can paste it in, or share it to BasketZ straight from WhatsApp, and sees a preview before anything changes.
+
+## Live sync
+
+The Share tab can create a price circle: a secret code you give to friends. Everyone with the code sees each other's price updates within seconds. Data lives in a small Supabase project (`supabase/migrations`); the tables are locked and reached only through four functions. Notes: free Supabase projects pause after about a week of no use, deleted prices are not synced, and anyone with the code can add prices, so share it only with people you trust.

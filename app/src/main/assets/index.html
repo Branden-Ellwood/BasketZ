@@ -141,6 +141,12 @@ textarea:focus { border-color: var(--accent); }
 .chg span:last-child { font-family: var(--font-mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chg .up { color: var(--accent); }
 .sechead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--tint); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.pill.off { color: var(--warn); background: var(--warn-tint); }
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+.codebox { font: 600 18px var(--font-mono); letter-spacing: .06em; background: var(--bg); border: 1.5px dashed var(--line); border-radius: 8px; padding: 10px; text-align: center; user-select: all; overflow-wrap: anywhere; }
+.chg span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.chg small { display: block; color: var(--muted); font-size: 11px; }
 
 nav {
   position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line);
@@ -221,6 +227,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   <main id="v-results" class="list" hidden></main>
 
   <main id="v-share" class="list" hidden>
+    <section class="card" id="syncCard" hidden></section>
     <section class="card">
       <h2>Send prices to a friend</h2>
       <p class="note">Pick the stores to send. Your friend pastes the message into their own app, or shares it to the app straight from WhatsApp.</p>
@@ -258,6 +265,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   var money = function (n) { return "P" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   var $ = function (s) { return document.querySelector(s); };
   var tab = "prices";
+  /* Live sync talks to a small online database. The address and public key are filled in when the app is built;
+     until then (and on the web preview) the Live sync card stays hidden. */
+  var SYNC = window.BC_SYNC || { url: "https://xfqwqipryigrrrazmalv.supabase.co", key: "sb_publishable_gnQmEu7Q87QJut_jeqEjMQ_zS40vMi_" };
+  var SYNC_OK = /^https:\/\//.test(SYNC.url) && !!SYNC.key && !!(window.crypto && window.crypto.subtle) && !(window.claude && window.claude.use);
+  var sy = { timer: null, pushT: null, busy: false, err: "", lastOk: 0, armed: null };
 
   var MAIN = ["Lotion","Roll-on","Soap","Shampoo","Dove","Sugar","Onion","Green pepper","Carrots","Tomatoes","Meat (chicken)","Oil","Margarine","Cow peas","Baked beans","Mayonnaise","Tomato sauce","Knorrox","Washing powder","Fabric softener","Rice","Sunscreen","Spaghetti","Garlic"];
   var ADD = ["Vaseline","Eggs","Beef","Spices","Drinks","Hair ties","Combs"];
@@ -265,7 +277,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var p = [];
     MAIN.forEach(function (n) { p.push({ id: uid(), name: n, addon: false, qty: 1 }); });
     ADD.forEach(function (n) { p.push({ id: uid(), name: n, addon: true, qty: 1 }); });
-    return { v: 2, t: 0, stores: ["Choppies", "Sefalana", "Spar"].map(function (n) { return { id: uid(), name: n }; }), products: p, offers: {}, bought: {}, me: "" };
+    return { v: 2, t: 0, stores: ["Choppies", "Sefalana", "Spar"].map(function (n) { return { id: uid(), name: n }; }), products: p, offers: {}, bought: {}, me: "", sync: null };
   }
   /* Older saves kept one price per store in S.prices. Version 2 keeps a list of offers (price + pack size) per store. */
   function normalize(st) {
@@ -287,6 +299,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       delete st.prices;
     }
     st.products.forEach(function (p) { var q = parseInt(p.qty, 10); p.qty = q >= 1 && q <= 99 ? q : 1; });
+    if (st.sync && typeof st.sync.key === "string" && st.sync.key) {
+      st.sync.off = st.sync.off && typeof st.sync.off === "object" ? st.sync.off : {};
+      st.sync.log = Array.isArray(st.sync.log) ? st.sync.log.slice(0, 20) : [];
+      st.sync.seq = Number(st.sync.seq) || 0;
+      st.sync.code = typeof st.sync.code === "string" ? st.sync.code : "";
+      st.sync.name = typeof st.sync.name === "string" ? st.sync.name : "";
+    } else st.sync = null;
     return st;
   }
   var S = null;
@@ -300,10 +319,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     dbBusy = true; dbDirty = false;
     dbDoc.set({ state: S }).catch(function () {}).then(function () { dbBusy = false; if (dbDirty) flushDb(); });
   }
-  function save() {
+  function save(opts) {
     S.t = Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
     if (dbDoc) { dbDirty = true; clearTimeout(dbTimer); dbTimer = setTimeout(flushDb, 900); }
+    if (!(opts && opts.quiet)) scheduleSync();
   }
   (async function initBackup() {
     try {
@@ -524,7 +544,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       var sv = t.value.trim().slice(0, 20);
       if (sv !== o.size) { o.size = sv; changed = true; }
     }
-    if (changed) { o.t = Date.now(); save(); }
+    if (changed) { o.t = Date.now(); o.d = 1; save(); }
     refreshCard(card); updateHead();
   });
   $("#v-prices").addEventListener("click", function (e) {
@@ -838,8 +858,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         }
         var r = S.offers[prod.id] || (S.offers[prod.id] = {}), a = r[store.id] || (r[store.id] = []);
         var key = sizeKey(e.size), cur = a.filter(function (o) { return sizeKey(o.size) === key; })[0];
-        if (cur) { cur.price = e.price; cur.t = e.t; if (!cur.size) cur.size = e.size; updated++; }
-        else { a.push({ id: uid(), price: e.price, size: e.size, t: e.t }); added++; }
+        if (cur) { cur.price = e.price; cur.t = e.t; cur.d = 1; if (!cur.size) cur.size = e.size; updated++; }
+        else { a.push({ id: uid(), price: e.price, size: e.size, t: e.t, d: 1 }); added++; }
       });
     });
     save();
@@ -857,10 +877,275 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     readClip().then(function (t) { $("#impText").value = t; previewImport(); }, function () { $("#impText").focus(); toast("Press and hold in the box, then choose Paste."); });
   });
   window.bcIncoming = function (text) {
+    text = String(text || "");
+    var m = /\b([A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4})\b/.exec(text.toUpperCase());
+    if (!/BC1:/.test(text) && m && SYNC_OK) {
+      show("share");
+      if (S.sync) { toast("You are already in a circle. Leave it first to join another."); return; }
+      var c = $("#syncCode"); if (c) c.value = m[1];
+      toast("Code ready. Tap Join.");
+      return;
+    }
     show("share");
-    $("#impText").value = String(text || "");
+    $("#impText").value = text;
     previewImport();
   };
+
+  /* ---------- live sync ---------- */
+  function syncOn() { return SYNC_OK && !!(S.sync && S.sync.key); }
+  function fmtCode(c) { return c.replace(/(.{4})(?=.)/g, "$1-"); }
+  function normCode(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+  function genCode() {
+    var A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", out = "";
+    while (out.length < 16) {
+      var b = new Uint8Array(32); crypto.getRandomValues(b);
+      for (var i = 0; i < b.length && out.length < 16; i++) if (b[i] < 248) out += A[b[i] % 31];
+    }
+    return fmtCode(out);
+  }
+  function sha256hex(str) {
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    });
+  }
+  function rpc(name, args) {
+    var ctl = typeof AbortController === "function" ? new AbortController() : null;
+    var to = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+    var h = { "Content-Type": "application/json", apikey: SYNC.key };
+    if (/^eyJ/.test(SYNC.key)) h.Authorization = "Bearer " + SYNC.key;
+    return fetch(SYNC.url + "/rest/v1/rpc/" + name, { method: "POST", headers: h, body: JSON.stringify(args), signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (!r.ok) { var err = new Error((j && (j.message || j.hint)) || "HTTP " + r.status); err.status = r.status; throw err; }
+        return j;
+      });
+    }).then(function (v) { if (to) clearTimeout(to); return v; }, function (e) { if (to) clearTimeout(to); throw e; });
+  }
+  function friendly(e) {
+    if (e && /unknown circle/.test(e.message || "")) return "This circle no longer exists.";
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return "You are offline. Changes are saved and will send when you are back online.";
+    return "Cannot reach the sync service right now. Changes are saved and will send later.";
+  }
+  function storeOff(s) { return !!(S.sync && S.sync.off && S.sync.off[normKey(s.name)]); }
+  function markDirty(onlyStoreId) {
+    S.products.forEach(function (p) {
+      S.stores.forEach(function (s) {
+        if (onlyStoreId && s.id !== onlyStoreId) return;
+        offersOf(p.id, s.id).forEach(function (o) { if (typeof o.price === "number") o.d = 1; });
+      });
+    });
+  }
+  function pushDirty() {
+    var rows = [], refs = [];
+    S.products.forEach(function (p) {
+      S.stores.forEach(function (s) {
+        if (storeOff(s)) return;
+        offersOf(p.id, s.id).forEach(function (o) {
+          if (o.d && typeof o.price === "number") { rows.push({ s: s.name, p: p.name, z: o.size || "", k: sizeKey(o.size), v: o.price, t: o.t || 0 }); refs.push({ o: o, t: o.t }); }
+        });
+      });
+    });
+    var chain = Promise.resolve();
+    for (var i = 0; i < rows.length; i += 200) (function (i) {
+      chain = chain.then(function () {
+        return rpc("sync_push", { p_key: S.sync.key, p_author: S.me || "", p_rows: rows.slice(i, i + 200) }).then(function () {
+          refs.slice(i, i + 200).forEach(function (x) { if (x.o.t === x.t) delete x.o.d; });
+        });
+      });
+    })(i);
+    return chain.then(function () { if (rows.length) save({ quiet: true }); return rows.length; });
+  }
+  function cleanRemote(e) {
+    if (!e || typeof e.s !== "string" || typeof e.p !== "string") return null;
+    var v = Number(e.v), t = Number(e.t);
+    if (!isFinite(v) || v < 0 || v > 1000000) return null;
+    var s = e.s.trim().slice(0, 40), p = e.p.trim().slice(0, 60);
+    if (!s || !p) return null;
+    return { s: s, p: p, z: typeof e.z === "string" ? e.z.trim().slice(0, 20) : "", v: round2(v), t: isFinite(t) && t > 0 ? t : 0, a: typeof e.a === "string" ? e.a.slice(0, 30) : "" };
+  }
+  function applyRemote(rows, noLog) {
+    var changed = 0, who = {};
+    rows.forEach(function (raw) {
+      var e = cleanRemote(raw); if (!e) return;
+      if (S.sync.off[normKey(e.s)]) return;
+      var store = findStoreByName(e.s);
+      if (!store) { if (S.stores.length >= 30) return; store = { id: uid(), name: e.s }; S.stores.push(store); }
+      var prod = findProdByName(e.p);
+      if (!prod) { if (S.products.length >= 500) return; prod = { id: uid(), name: e.p, addon: true, qty: 1 }; S.products.push(prod); }
+      var r = S.offers[prod.id] || (S.offers[prod.id] = {}), a = r[store.id] || (r[store.id] = []);
+      var key = sizeKey(e.z), cur = a.filter(function (o) { return sizeKey(o.size) === key; })[0], old = null, did = false;
+      if (!cur) { a.push({ id: uid(), price: e.v, size: e.z, t: e.t }); did = true; }
+      else if (e.t > (cur.t || 0)) {
+        old = typeof cur.price === "number" ? cur.price : null;
+        if (cur.price !== e.v) did = true;
+        cur.price = e.v; cur.t = e.t; if (!cur.size) cur.size = e.z; delete cur.d;
+      }
+      if (did) {
+        changed++; who[e.a || "A friend"] = true;
+        if (!noLog) S.sync.log.unshift({ a: e.a, s: store.name, p: prod.name, z: e.z, o: old, v: e.v, t: Date.now() });
+      }
+    });
+    if (S.sync.log.length > 20) S.sync.log.length = 20;
+    return { changed: changed, who: Object.keys(who) };
+  }
+  function pullAll(full, noLog) {
+    var since = full ? 0 : (S.sync.seq || 0), changed = 0, who = {}, guard = 0;
+    function step() {
+      return rpc("sync_pull", { p_key: S.sync.key, p_since: since }).then(function (res) {
+        var out = applyRemote((res && res.rows) || [], noLog);
+        changed += out.changed; out.who.forEach(function (w) { who[w] = true; });
+        since = (res && Number(res.seq)) || since;
+        if (res && res.more && ++guard < 100) return step();
+      });
+    }
+    return step().then(function () {
+      S.sync.seq = full ? since : Math.max(S.sync.seq || 0, since);
+      return { changed: changed, who: Object.keys(who) };
+    });
+  }
+  var pendingRender = false;
+  function focusedField() { var a = document.activeElement; return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")); }
+  function refreshAfterRemote() {
+    if (focusedField()) { pendingRender = true; return; }
+    renderAll();
+  }
+  document.addEventListener("focusout", function () {
+    if (!pendingRender) return;
+    setTimeout(function () { if (pendingRender && !focusedField()) { pendingRender = false; renderAll(); } }, 250);
+  });
+  function syncTick(full) {
+    if (!syncOn() || sy.busy) return Promise.resolve();
+    sy.busy = true; renderSyncStatus();
+    var initial = !!S.sync.init;
+    return pullAll(full || initial, initial).then(function (out) {
+      return pushDirty().then(function () { return out; });
+    }).then(function (out) {
+      sy.err = ""; sy.lastOk = Date.now();
+      delete S.sync.init;
+      save({ quiet: true });
+      if (out.changed || initial) refreshAfterRemote();
+      if (out.changed && !initial) toast(out.changed + " price" + (out.changed === 1 ? "" : "s") + " updated by " + out.who.slice(0, 2).join(" and "));
+      return out;
+    }).catch(function (e) { sy.err = friendly(e); }).then(function () { sy.busy = false; renderSyncStatus(); });
+  }
+  function startSync() {
+    clearInterval(sy.timer);
+    if (!syncOn()) return;
+    sy.timer = setInterval(function () { if (!document.hidden) syncTick(); }, SYNC.poll || 7000);
+    syncTick(true);
+  }
+  function scheduleSync() {
+    if (!syncOn()) return;
+    clearTimeout(sy.pushT); sy.pushT = setTimeout(function () { syncTick(); }, SYNC.debounce || 1500);
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) syncTick(); });
+  window.addEventListener("online", function () { syncTick(); });
+
+  function syncMsg(text) { var m = $("#syncMsg"); if (m) { m.textContent = text; m.hidden = !text; } }
+  function createCircle() {
+    var nameEl = $("#syncName"), name = nameEl ? nameEl.value.trim().slice(0, 30) : "", code = genCode();
+    syncMsg("Creating your circle...");
+    return sha256hex(normCode(code)).then(function (key) {
+      return rpc("create_circle", { p_key: key, p_name: name }).then(function () {
+        S.sync = { key: key, code: code, name: name, seq: 0, off: {}, log: [], init: true };
+        markDirty(); save({ quiet: true });
+        renderSyncCard(); startSync();
+        toast("Circle created. Tap Invite a friend to share the code.");
+      });
+    }).catch(function (e) { syncMsg(friendly(e)); });
+  }
+  function joinCircle() {
+    var el = $("#syncCode"), c = normCode(el ? el.value : "");
+    if (c.length !== 16) { syncMsg("A code has 16 letters and numbers, like ABCD-EFGH-JKMN-PQRS."); return Promise.resolve(); }
+    syncMsg("Looking for that circle...");
+    return sha256hex(c).then(function (key) {
+      return rpc("circle_info", { p_key: key }).then(function (info) {
+        if (!info || !info.exists) { syncMsg("No circle found with that code. Check it and try again."); return; }
+        S.sync = { key: key, code: fmtCode(c), name: info.name || "", seq: 0, off: {}, log: [], init: true };
+        markDirty(); save({ quiet: true });
+        renderSyncCard(); startSync();
+        toast("Joined. Getting the circle's prices...");
+      });
+    }).catch(function (e) { syncMsg(friendly(e)); });
+  }
+  function inviteText() {
+    return "Join my BasketZ price circle" + (S.sync.name ? " \"" + S.sync.name + "\"" : "") + ".\nIn BasketZ, open Share, then Live sync, and enter this code:\n" + S.sync.code;
+  }
+  function ago(t) {
+    var m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return "just now";
+    if (m < 60) return m + " min ago";
+    var h = Math.round(m / 60);
+    return h < 24 ? h + " h ago" : Math.round(h / 24) + " d ago";
+  }
+  function renderSyncStatus() {
+    var el = $("#syncStatus"); if (!el) return;
+    el.className = "pill" + (sy.err ? " off" : "");
+    el.innerHTML = "<i></i>" + esc(sy.busy ? "Syncing..." : sy.err ? "Offline" : sy.lastOk ? "Live · synced " + new Date(sy.lastOk).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Connecting...");
+    var m = $("#syncErr"); if (m) { m.textContent = sy.err; m.hidden = !sy.err; }
+  }
+  function renderSyncCard() {
+    var el = $("#syncCard"); if (!el) return;
+    if (!SYNC_OK) { el.hidden = true; return; }
+    el.hidden = false;
+    var h;
+    if (!S.sync) {
+      h = '<h2>Live sync with friends</h2><p class="note">Make a price circle and share its code. Everyone in the circle sees each other\'s price updates within seconds, for the stores you choose. Only share the code with people you trust.</p>' +
+        '<div class="row"><input type="text" id="syncName" maxlength="30" placeholder="Circle name (optional)" autocomplete="off" aria-label="Circle name"><button class="primary" type="button" data-sync="create">Create</button></div>' +
+        '<p class="note">Already have a code from a friend?</p>' +
+        '<div class="row"><input type="text" id="syncCode" maxlength="24" placeholder="ABCD-EFGH-JKMN-PQRS" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Circle code"><button class="primary" type="button" data-sync="join">Join</button></div>' +
+        '<p class="hint" id="syncMsg" hidden></p>';
+    } else {
+      var stores = S.stores.map(function (s) {
+        var n = countPrices(s.id), off = storeOff(s);
+        return '<label class="tick"><input type="checkbox" data-syncstore="' + s.id + '"' + (off ? "" : " checked") + '><span>' + esc(s.name) + '<small>' + n + ' price' + (n === 1 ? "" : "s") + (off ? " · not syncing" : "") + '</small></span></label>';
+      }).join("");
+      var log = (S.sync.log || []).slice(0, 8).map(function (x) {
+        return '<div class="chg"><span>' + esc(x.a || "A friend") + ' · ' + esc(x.p) + (x.z ? " " + esc(x.z) : "") + ' at ' + esc(x.s) + '<small>' + esc(ago(x.t)) + '</small></span><span class="up">' + (typeof x.o === "number" ? money(x.o) + " → " : "") + money(x.v) + '</span></div>';
+      }).join("");
+      h = '<div class="sechead"><h2>Live sync</h2><span id="syncStatus" class="pill"></span></div>' +
+        '<p class="note">' + (S.sync.name ? esc(S.sync.name) + ". " : "") + 'Friends with this code see your price updates, and you see theirs.</p>' +
+        '<div class="codebox" id="syncCodeShow">' + esc(S.sync.code) + '</div>' +
+        '<div class="row two"><button type="button" class="primary" data-sync="invite">Invite a friend</button><button type="button" data-sync="copycode">Copy code</button></div>' +
+        '<p class="note">Stores to sync</p><div class="checks" id="syncStores">' + (stores || '<p class="none">No stores yet.</p>') + '</div>' +
+        (log ? '<p class="note">Recent changes</p><div id="syncLog">' + log + '</div>' : "") +
+        '<p class="hint" id="syncErr" hidden></p>' +
+        '<div class="row two"><button type="button" data-sync="now">Sync now</button><button type="button" class="danger" data-sync="leave">Leave circle</button></div>';
+    }
+    el.innerHTML = h;
+    renderSyncStatus();
+  }
+  $("#syncCard").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-sync]"); if (!b) return;
+    var act = b.dataset.sync;
+    if (act === "create") { createCircle(); return; }
+    if (act === "join") { joinCircle(); return; }
+    if (!S.sync) return;
+    if (act === "now") { syncTick(true); return; }
+    if (act === "copycode") { copyText(S.sync.code).then(function (ok) { toast(ok ? "Code copied." : "Press and hold the code to copy it."); }); return; }
+    if (act === "invite") {
+      var t = inviteText();
+      doShare(t).then(function (res) { if (res === "fail") copyText(t).then(function (ok) { toast(ok ? "Invite copied. Paste it into WhatsApp." : "Press and hold the code to copy it."); }); });
+      return;
+    }
+    if (act === "leave") {
+      if (sy.armed !== b) {
+        sy.armed = b; b.textContent = "Tap again to leave";
+        setTimeout(function () { if (sy.armed === b && document.body.contains(b)) { b.textContent = "Leave circle"; sy.armed = null; } }, 3000);
+        return;
+      }
+      sy.armed = null; clearInterval(sy.timer); clearTimeout(sy.pushT);
+      S.sync = null; sy.err = ""; sy.lastOk = 0; save({ quiet: true });
+      renderSyncCard(); toast("Left the circle. Your prices stay on this phone.");
+    }
+  });
+  $("#syncCard").addEventListener("change", function (e) {
+    var sid = e.target.dataset && e.target.dataset.syncstore; if (!sid || !S.sync) return;
+    var s = S.stores.filter(function (x) { return x.id === sid; })[0]; if (!s) return;
+    var k = normKey(s.name);
+    if (e.target.checked) { delete S.sync.off[k]; markDirty(sid); } else S.sync.off[k] = true;
+    save(); renderSyncCard();
+  });
 
   /* ---------- manage tab ---------- */
   function renderManage() {
@@ -914,7 +1199,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     document.querySelectorAll("nav button").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"); });
     if (t === "prices") renderPrices();
     if (t === "results") renderResults();
-    if (t === "share") { renderShareStores(); refreshShareText(); }
+    if (t === "share") { renderShareStores(); refreshShareText(); renderSyncCard(); }
     if (t === "manage") renderManage();
     $("#searchRow").hidden = t !== "prices";
     applyFilter();
@@ -923,12 +1208,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
   document.querySelectorAll("nav button").forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.tab); }); });
   function renderAll() {
-    renderPrices(); renderManage(); renderShareStores(); refreshShareText();
+    renderPrices(); renderManage(); renderShareStores(); refreshShareText(); renderSyncCard();
     if (tab === "results") renderResults();
     updateHead();
   }
   renderAll();
+  startSync();
 })();
 </script>
-
-</html>
