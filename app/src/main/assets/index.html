@@ -1,0 +1,1218 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Basket Compare</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: a phone shopping tool. Four tabs (Prices, Results, Share, Manage), one column, bottom tab bar. */
+:root {
+  --bg: #F0F3F1;
+  --surface: #FFFFFF;
+  --ink: #15231C;
+  --muted: #58675F;
+  --line: #D3DCD7;
+  --accent: #1D6A48;
+  --on-accent: #FFFFFF;
+  --tint: #DCEFE4;
+  --warn: #B4410E;
+  --warn-tint: #FBE6DB;
+  --font-display: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --nav-h: 62px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1512; --surface: #16201B; --ink: #E7EFEA; --muted: #92A499; --line: #2A3830;
+    --accent: #5FCB94; --on-accent: #0A1F15; --tint: #1B3A2A; --warn: #F2905F; --warn-tint: #3A2217;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1512; --surface: #16201B; --ink: #E7EFEA; --muted: #92A499; --line: #2A3830;
+  --accent: #5FCB94; --on-accent: #0A1F15; --tint: #1B3A2A; --warn: #F2905F; --warn-tint: #3A2217;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.45;
+  padding-block: 14px calc(var(--nav-h) + 16px);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+h1 { font-size: 26px; line-height: 1.1; }
+h2 { font-size: 19px; }
+h3 { font-size: 16px; }
+.sub { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 10px; }
+.meter > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+.group-title { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 6px 0 -4px; }
+.list { display: flex; flex-direction: column; gap: 10px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; align-items: start; }
+.cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lab { font-size: 12px; color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inp { display: flex; align-items: center; gap: 4px; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 8px; background: var(--bg); }
+.inp i { font-style: normal; color: var(--muted); font-family: var(--font-mono); font-size: 13px; }
+.inp input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--ink); font: 500 15px var(--font-mono); padding: 11px 0; outline: none; font-variant-numeric: tabular-nums; }
+.inp:focus-within { border-color: var(--accent); }
+.inp.txt input { font-family: var(--font-body); font-size: 16px; }
+.inp.sz { border-style: dashed; }
+.inp.sz input { font: 500 14px var(--font-mono); padding: 7px 0; }
+.inp.bad { border-color: var(--warn); }
+.empty { border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px; color: var(--muted); }
+.empty b { color: var(--ink); }
+
+.chead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chead h3 { min-width: 0; overflow-wrap: anywhere; }
+.qty { display: flex; align-items: center; border: 1.5px solid var(--line); border-radius: 8px; background: var(--bg); flex: 0 0 auto; }
+.qty button { min-height: 40px; min-width: 38px; padding: 0; border: 0; background: transparent; font-size: 20px; line-height: 1; color: var(--accent); border-radius: 8px; }
+.qty output { min-width: 26px; text-align: center; font: 600 15px var(--font-mono); font-variant-numeric: tabular-nums; }
+.qty.multi { border-color: var(--accent); background: var(--tint); }
+.offer { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.offer + .offer { border-top: 1px dashed var(--line); padding-top: 6px; }
+.urow { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 14px; }
+.unit { font: 500 12px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+.offer.best .inp:not(.sz) { border-color: var(--accent); background: var(--tint); }
+.offer.best .unit { color: var(--accent); font-weight: 600; }
+.x { min-height: 28px; min-width: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; }
+.addsz { min-height: 32px; font-size: 12px; padding: 2px 6px; border-style: dashed; color: var(--muted); background: transparent; font-weight: 500; }
+.hint { font-size: 12px; color: var(--warn); margin: 0; }
+details.tip { font-size: 13px; color: var(--muted); }
+details.tip summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+details.tip p { margin: 0 0 6px; }
+
+.hero { background: var(--accent); color: var(--on-accent); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+.hero small { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .85; font-weight: 600; }
+.hero .big { font-family: var(--font-display); font-size: 32px; font-weight: 700; line-height: 1.05; }
+.hero .tot { font-family: var(--font-mono); font-size: 18px; }
+.hero p { margin: 6px 0 0; font-size: 13px; opacity: .92; }
+.bars { display: flex; flex-direction: column; gap: 8px; }
+.bar { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 14px; }
+.bar .track { grid-column: 1 / -1; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.bar .track i { display: block; height: 100%; background: var(--muted); border-radius: 4px; }
+.bar.win .track i { background: var(--accent); }
+.bar .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.note { font-size: 13px; color: var(--muted); margin: 0; }
+.split { background: var(--tint); border-radius: 10px; padding: 12px; font-size: 14px; }
+.split b { font-family: var(--font-mono); }
+.store-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.store-head .count { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.items li { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; border-top: 1px solid var(--line); align-items: center; }
+.items li:first-child { border-top: 0; }
+.items .price { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.items .save { color: var(--accent); font-size: 12px; display: block; text-align: right; font-family: var(--font-body); }
+.items .tie { color: var(--warn); font-size: 12px; display: block; text-align: right; font-family: var(--font-body); }
+.items li.got .tick span.nm { text-decoration: line-through; color: var(--muted); }
+.none { color: var(--muted); font-size: 14px; margin: 0; }
+
+.row { display: flex; gap: 8px; align-items: center; }
+.row input[type=text] { flex: 1; min-width: 0; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 10px; font: 16px var(--font-body); outline: none; }
+.row input[type=text]:focus { border-color: var(--accent); }
+.row.two > button { flex: 1; }
+.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+button { font: 600 14px var(--font-body); cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.danger { color: var(--warn); }
+button.danger.armed { background: var(--warn); border-color: var(--warn); color: var(--surface); }
+button.small { padding: 6px 10px; font-size: 13px; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.mrow:first-child { border-top: 0; }
+.mrow span { min-width: 0; overflow-wrap: anywhere; }
+.badge { font-size: 11px; background: var(--tint); color: var(--accent); border-radius: 4px; padding: 1px 6px; margin-left: 6px; font-weight: 600; }
+
+textarea { width: 100%; font: 13px/1.4 var(--font-mono); border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 10px; resize: vertical; min-height: 92px; outline: none; }
+textarea:focus { border-color: var(--accent); }
+.checks { display: flex; flex-direction: column; }
+.tick { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; min-height: 44px; cursor: pointer; }
+.tick input { width: 22px; height: 22px; accent-color: var(--accent); flex: 0 0 auto; margin: 0; }
+.tick span { overflow-wrap: anywhere; }
+.tick small { display: block; color: var(--muted); font-size: 12px; }
+.chg { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 5px 0; border-top: 1px solid var(--line); }
+.chg span:last-child { font-family: var(--font-mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chg .up { color: var(--accent); }
+.sechead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--tint); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.pill.off { color: var(--warn); background: var(--warn-tint); }
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+.codebox { font: 600 18px var(--font-mono); letter-spacing: .06em; background: var(--bg); border: 1.5px dashed var(--line); border-radius: 8px; padding: 10px; text-align: center; user-select: all; overflow-wrap: anywhere; }
+.chg span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.chg small { display: block; color: var(--muted); font-size: 11px; }
+
+nav {
+  position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line);
+  display: flex; justify-content: center;
+  padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+}
+nav .tabs { display: flex; width: 100%; max-width: 640px; gap: 4px; }
+nav button { flex: 1; border: 0; background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; padding: 6px 2px; }
+nav button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+nav button[aria-selected="true"] { color: var(--accent); }
+html { -webkit-text-size-adjust: 100%; }
+button, input, textarea { touch-action: manipulation; }
+button { min-height: 44px; -webkit-tap-highlight-color: transparent; }
+button.small { min-height: 40px; }
+.qty button, .x, .addsz { min-height: 0; }
+.qty button { min-height: 40px; }
+.x { min-height: 28px; }
+.addsz { min-height: 32px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.strip { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding: 4px 0 6px; display: flex; gap: 8px; align-items: stretch; overflow-x: auto; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.chip { flex: 0 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; display: flex; flex-direction: column; min-width: 88px; }
+.chip span, .chip em { font-size: 11px; font-style: normal; color: var(--muted); white-space: nowrap; line-height: 1.3; }
+.chip b { font: 500 15px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chip.main span, .chip.main em { color: inherit; opacity: .85; }
+.strip button { flex: 0 0 auto; align-self: center; }
+#searchRow input { font-size: 16px; }
+.tick span.nm small { margin-top: 1px; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom, 0px)); max-width: min(92vw, 420px); background: var(--ink); color: var(--bg); border-radius: 10px; padding: 10px 14px; font-size: 14px; z-index: 20; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+/* Split screen: half-height window */
+@media (max-height: 560px) {
+  :root { --nav-h: 46px; }
+  body { padding-block-start: 8px; }
+  .wrap { gap: 10px; }
+  h1 { font-size: 20px; }
+  .sub { font-size: 12px; margin-top: 2px; }
+  .meter { margin-top: 6px; }
+  .card { padding: 10px; gap: 8px; }
+  .hero { padding: 12px; }
+  .hero .big { font-size: 26px; }
+  nav { padding-top: 2px; padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px)); }
+  nav button { flex-direction: row; justify-content: center; gap: 6px; min-height: 42px; padding: 4px; }
+  nav button svg { width: 18px; height: 18px; }
+}
+/* Narrow phone or side-by-side split */
+@media (max-width: 380px) {
+  body { font-size: 14px; }
+  h1 { font-size: 22px; }
+  .grid { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+  .hero .big { font-size: 26px; }
+  nav button { font-size: 11px; }
+}
+@media (max-width: 300px) {
+  .row { flex-wrap: wrap; }
+  .store-head { flex-direction: column; align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .meter > i { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Basket Compare</h1>
+    <p class="sub" id="headSub"></p>
+    <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+  </header>
+
+  <div class="strip" id="strip" aria-live="polite"></div>
+  <div class="list" id="searchRow">
+    <div class="row"><input type="text" id="q" placeholder="Search items" autocomplete="off" enterkeyhint="search" aria-label="Search items"></div>
+    <details class="tip"><summary>How sizes and quantities work</summary>
+      <p>Type a size under a price, like 2kg, 500g, 750ml, 2L or 6x330ml, to see the price per kg or litre. Tap + size to add another pack size at the same store. A bare number such as 6 counts pieces.</p>
+      <p>Use the − and + buttons beside an item to set how many you plan to buy. Quantities count packs and flow into the totals.</p>
+    </details>
+  </div>
+  <main id="v-prices" class="list"></main>
+  <p class="note" id="noMatch" hidden>No items match your search.</p>
+  <main id="v-results" class="list" hidden></main>
+
+  <main id="v-share" class="list" hidden>
+    <section class="card" id="syncCard" hidden></section>
+    <section class="card">
+      <h2>Send prices to a friend</h2>
+      <p class="note">Pick the stores to send. Your friend pastes the message into their own app, or shares it to the app straight from WhatsApp.</p>
+      <label class="cell" for="meName"><span class="lab">Your name (optional, shown to your friend)</span><span class="inp txt"><input type="text" id="meName" maxlength="30" autocomplete="off"></span></label>
+      <div class="checks" id="shareStores"></div>
+      <textarea id="shareOut" readonly rows="4" aria-label="Message to send" placeholder="Enter some prices first, then your message appears here."></textarea>
+      <div class="row two"><button class="primary" id="shareBtn" type="button">Share</button><button id="copyShare" type="button">Copy</button></div>
+    </section>
+    <section class="card">
+      <h2>Get prices from a friend</h2>
+      <p class="note">Paste the whole message you received. You see what would change before anything is saved. Newer prices replace yours, older ones are ignored, and nothing is ever deleted. Only import from people you trust.</p>
+      <textarea id="impText" rows="4" placeholder="Paste the message here" aria-label="Message from a friend"></textarea>
+      <div class="row two"><button id="pasteBtn" type="button">Paste</button><button class="primary" id="prevBtn" type="button">Preview</button></div>
+      <div id="impOut" class="list"></div>
+    </section>
+  </main>
+
+  <main id="v-manage" class="list" hidden></main>
+</div>
+
+<nav aria-label="Sections"><div class="tabs" role="tablist">
+  <button role="tab" data-tab="prices" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Prices</button>
+  <button role="tab" data-tab="results" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Results</button>
+  <button role="tab" data-tab="share" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/></svg>Share</button>
+  <button role="tab" data-tab="manage" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Manage</button>
+</div></nav>
+<div id="toast" role="status" hidden></div>
+
+<script>
+(function () {
+  var KEY = "basket-compare-v1";
+  var uid = function () { return Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 5); };
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var round2 = function (n) { return Math.round(n * 100) / 100; };
+  var money = function (n) { return "P" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var $ = function (s) { return document.querySelector(s); };
+  var tab = "prices";
+  /* Live sync talks to a small online database. The address and public key are filled in when the app is built;
+     until then (and on the web preview) the Live sync card stays hidden. */
+  var SYNC = window.BC_SYNC || { url: "https://xfqwqipryigrrrazmalv.supabase.co", key: "sb_publishable_gnQmEu7Q87QJut_jeqEjMQ_zS40vMi_" };
+  var SYNC_OK = /^https:\/\//.test(SYNC.url) && !!SYNC.key && !!(window.crypto && window.crypto.subtle) && !(window.claude && window.claude.use);
+  var sy = { timer: null, pushT: null, busy: false, err: "", lastOk: 0, armed: null };
+
+  var MAIN = ["Lotion","Roll-on","Soap","Shampoo","Dove","Sugar","Onion","Green pepper","Carrots","Tomatoes","Meat (chicken)","Oil","Margarine","Cow peas","Baked beans","Mayonnaise","Tomato sauce","Knorrox","Washing powder","Fabric softener","Rice","Sunscreen","Spaghetti","Garlic"];
+  var ADD = ["Vaseline","Eggs","Beef","Spices","Drinks","Hair ties","Combs"];
+  function fresh() {
+    var p = [];
+    MAIN.forEach(function (n) { p.push({ id: uid(), name: n, addon: false, qty: 1 }); });
+    ADD.forEach(function (n) { p.push({ id: uid(), name: n, addon: true, qty: 1 }); });
+    return { v: 2, t: 0, stores: ["Choppies", "Sefalana", "Spar"].map(function (n) { return { id: uid(), name: n }; }), products: p, offers: {}, bought: {}, me: "", sync: null };
+  }
+  /* Older saves kept one price per store in S.prices. Version 2 keeps a list of offers (price + pack size) per store. */
+  function normalize(st) {
+    if (!st || !Array.isArray(st.stores) || !Array.isArray(st.products)) return fresh();
+    st.v = 2;
+    st.offers = st.offers || {};
+    st.bought = st.bought || {};
+    st.me = typeof st.me === "string" ? st.me : "";
+    if (st.prices) {
+      Object.keys(st.prices).forEach(function (pid) {
+        var row = st.prices[pid] || {};
+        Object.keys(row).forEach(function (sid) {
+          if (typeof row[sid] === "number") {
+            var r = st.offers[pid] || (st.offers[pid] = {});
+            (r[sid] = r[sid] || []).push({ id: uid(), price: row[sid], size: "", t: st.t || 0 });
+          }
+        });
+      });
+      delete st.prices;
+    }
+    st.products.forEach(function (p) { var q = parseInt(p.qty, 10); p.qty = q >= 1 && q <= 99 ? q : 1; });
+    if (st.sync && typeof st.sync.key === "string" && st.sync.key) {
+      st.sync.off = st.sync.off && typeof st.sync.off === "object" ? st.sync.off : {};
+      st.sync.log = Array.isArray(st.sync.log) ? st.sync.log.slice(0, 20) : [];
+      st.sync.seq = Number(st.sync.seq) || 0;
+      st.sync.code = typeof st.sync.code === "string" ? st.sync.code : "";
+      st.sync.name = typeof st.sync.name === "string" ? st.sync.name : "";
+    } else st.sync = null;
+    return st;
+  }
+  var S = null;
+  try { var raw = localStorage.getItem(KEY); if (raw) S = JSON.parse(raw); } catch (e) {}
+  S = normalize(S);
+
+  /* ---------- saving: this phone first, account backup when available ---------- */
+  var dbDoc = null, dbTimer = null, dbBusy = false, dbDirty = false, backupOn = false;
+  function flushDb() {
+    if (!dbDoc || dbBusy || !dbDirty) return;
+    dbBusy = true; dbDirty = false;
+    dbDoc.set({ state: S }).catch(function () {}).then(function () { dbBusy = false; if (dbDirty) flushDb(); });
+  }
+  function save(opts) {
+    S.t = Date.now();
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    if (dbDoc) { dbDirty = true; clearTimeout(dbTimer); dbTimer = setTimeout(flushDb, 900); }
+    if (!(opts && opts.quiet)) scheduleSync();
+  }
+  (async function initBackup() {
+    try {
+      if (!window.claude || !window.claude.use) return;
+      var user = await window.claude.use("user"), db = await window.claude.use("db");
+      if (!user || !db) return;
+      var id = await user.id();
+      if (!id) return;
+      var ref = db.doc("data/users/" + id + "/basket");
+      var snap = await ref.get();
+      if (snap.exists && snap.data() && snap.data().state && (snap.data().state.t || 0) > (S.t || 0)) {
+        S = normalize(snap.data().state);
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+        dbDoc = ref; backupOn = true; renderAll();
+      } else {
+        dbDoc = ref; backupOn = true; dbDirty = true; flushDb(); renderManage();
+      }
+    } catch (e) {}
+  })();
+
+  /* ---------- sizes ---------- */
+  var UNIT = { kg: ["w", 1000], g: ["w", 1], l: ["v", 1000], lt: ["v", 1000], ltr: ["v", 1000], litre: ["v", 1000], liter: ["v", 1000], litres: ["v", 1000], liters: ["v", 1000], ml: ["v", 1], cl: ["v", 10], each: ["c", 1], ea: ["c", 1], pk: ["c", 1], pack: ["c", 1], pcs: ["c", 1], pc: ["c", 1], unit: ["c", 1], units: ["c", 1] };
+  var FAMS = { w: { per: 1000, tag: "/kg" }, v: { per: 1000, tag: "/L" }, c: { per: 1, tag: "/ea" } };
+  function fmtNum(n) { return String(Math.round(n * 1000) / 1000); }
+  function parseSize(rawSize) {
+    var s = String(rawSize || "").toLowerCase().replace(/,/g, ".").replace(/\s+/g, "");
+    if (!s) return null;
+    var n = 1, num, unit, m = s.match(/^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)([a-z]+)$/);
+    if (m) { n = parseFloat(m[1]); num = parseFloat(m[2]); unit = m[3]; }
+    else { m = s.match(/^(\d+(?:\.\d+)?)([a-z]*)$/); if (!m) return { ok: false }; num = parseFloat(m[1]); unit = m[2] || "each"; }
+    var u = UNIT[unit];
+    if (!u || !(num > 0) || !(n > 0)) return { ok: false };
+    var base = n * num * u[1], fam = u[0], label;
+    if (fam === "w") label = base >= 1000 ? fmtNum(base / 1000) + " kg" : fmtNum(base) + " g";
+    else if (fam === "v") label = base >= 1000 ? fmtNum(base / 1000) + " L" : fmtNum(base) + " ml";
+    else label = fmtNum(base) + (base === 1 ? " pc" : " pcs");
+    return { ok: true, fam: fam, base: base, label: label };
+  }
+  function fmtUnit(up, fam) { return money(round2(up)) + FAMS[fam].tag; }
+  function sizeKey(sz) {
+    var s = String(sz || "").trim();
+    if (!s) return "";
+    var z = parseSize(s);
+    return z && z.ok ? z.fam + ":" + (Math.round(z.base * 1000) / 1000) : s.toLowerCase().replace(/\s+/g, "");
+  }
+
+  /* ---------- data helpers ---------- */
+  function prodById(id) { return S.products.filter(function (p) { return p.id === id; })[0] || null; }
+  function offersOf(pid, sid) { var r = S.offers[pid]; return r && r[sid] ? r[sid] : []; }
+  function findOffer(pid, sid, oid) { return offersOf(pid, sid).filter(function (o) { return o.id === oid; })[0] || null; }
+  function pruneEmpty() {
+    Object.keys(S.offers).forEach(function (pid) {
+      var r = S.offers[pid];
+      Object.keys(r).forEach(function (sid) {
+        r[sid] = r[sid].filter(function (o) { return typeof o.price === "number" || (o.size && o.size.trim() !== ""); });
+        if (!r[sid].length) delete r[sid];
+      });
+      if (!Object.keys(r).length) delete S.offers[pid];
+    });
+  }
+  function offerList(pid) {
+    var out = [];
+    S.stores.forEach(function (s) {
+      offersOf(pid, s.id).forEach(function (o) {
+        if (typeof o.price !== "number") return;
+        var z = o.size ? parseSize(o.size) : null;
+        out.push({ s: s, o: o, price: o.price, z: z, up: z && z.ok ? o.price / z.base * FAMS[z.fam].per : null });
+      });
+    });
+    return out;
+  }
+  /* Rank every price for one item. If every price has a valid size of the same kind, rank by price per kg/L/piece. Otherwise rank by pack price. */
+  function rankProduct(p) {
+    var L = offerList(p.id);
+    var unit = L.length > 0 && L.every(function (x) { return x.z && x.z.ok && x.z.fam === L[0].z.fam; });
+    var key = function (x) { return Math.round((unit ? x.up : x.price) * 10000); };
+    var min = L.length ? Math.min.apply(null, L.map(key)) : null;
+    return { p: p, L: L, unit: unit, key: key, min: min, winners: L.filter(function (x) { return key(x) === min; }), fam: unit ? L[0].z.fam : null };
+  }
+  function bestAt(r, sid) {
+    var at = r.L.filter(function (x) { return x.s.id === sid; });
+    if (!at.length) return null;
+    var m = Math.min.apply(null, at.map(r.key));
+    return at.filter(function (x) { return r.key(x) === m; })[0];
+  }
+  function countPrices(sid) {
+    var n = 0;
+    S.products.forEach(function (p) { offersOf(p.id, sid).forEach(function (o) { if (typeof o.price === "number") n++; }); });
+    return n;
+  }
+
+  /* ---------- header and running totals ---------- */
+  function updateHead() {
+    var total = S.products.length * S.stores.length, n = 0;
+    S.products.forEach(function (p) { S.stores.forEach(function (s) { if (offersOf(p.id, s.id).some(function (o) { return typeof o.price === "number"; })) n++; }); });
+    $("#headSub").textContent = S.products.length + " items · " + S.stores.length + " stores · " + n + " of " + total + " prices entered";
+    $("#meter").style.width = (total ? Math.round(n / total * 100) : 0) + "%";
+    renderStrip();
+  }
+  function renderStrip() {
+    var el = $("#strip");
+    if (tab === "manage" || tab === "share" || !S.stores.length) { el.hidden = true; return; }
+    el.hidden = false;
+    var h = "";
+    if (tab === "prices") {
+      var ranks = S.products.map(rankProduct);
+      S.stores.forEach(function (s) {
+        var sum = 0, n = 0;
+        ranks.forEach(function (r) { var b = bestAt(r, s.id); if (b) { sum += b.price * r.p.qty; n++; } });
+        h += '<div class="chip"><span>' + esc(s.name) + '</span><b>' + money(round2(sum)) + '</b><em>' + n + ' priced</em></div>';
+      });
+    } else {
+      var c = compute(), tot = 0, cnt = 0, per = {};
+      c.rows.forEach(function (r) {
+        if (S.bought[r.p.id]) { var w = r.winners[0], amt = w.price * r.p.qty; tot += amt; cnt++; per[w.s.id] = (per[w.s.id] || 0) + amt; }
+      });
+      h += '<div class="chip main"><span>Basket total</span><b>' + money(round2(tot)) + '</b><em>' + cnt + ' item' + (cnt === 1 ? "" : "s") + ' ticked</em></div>';
+      S.stores.forEach(function (s) {
+        if (per[s.id]) h += '<div class="chip"><span>' + esc(s.name) + '</span><b>' + money(round2(per[s.id])) + '</b><em>in basket</em></div>';
+      });
+      if (cnt) h += '<button class="small" id="clearTicks">Clear ticks</button>';
+    }
+    el.innerHTML = h;
+  }
+
+  /* ---------- prices tab ---------- */
+  function rowHtml(p, sname, o, i) {
+    var pv = o && typeof o.price === "number" ? o.price : "", sv = o ? o.size : "";
+    return '<div class="offer" data-oid="' + (o ? o.id : "") + '">' +
+      '<span class="inp"><i>P</i><input type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" data-f="price" value="' + pv + '" aria-label="' + esc(p.name) + ' price at ' + esc(sname) + '"></span>' +
+      '<span class="inp sz"><input type="text" enterkeyhint="done" autocomplete="off" autocapitalize="none" spellcheck="false" data-f="size" placeholder="size" value="' + esc(sv) + '" aria-label="' + esc(p.name) + ' pack size at ' + esc(sname) + '"></span>' +
+      '<span class="urow"><span class="unit"></span>' + (i > 0 ? '<button type="button" class="x" data-act="rmoffer" aria-label="Remove this size at ' + esc(sname) + '">×</button>' : "") + '</span></div>';
+  }
+  function cardHtml(p) {
+    var cells = S.stores.map(function (s) {
+      var arr = offersOf(p.id, s.id).slice();
+      if (!arr.length) arr = [null];
+      return '<div class="cell" data-sid="' + s.id + '"><span class="lab">' + esc(s.name) + '</span>' +
+        arr.map(function (o, i) { return rowHtml(p, s.name, o, i); }).join("") +
+        (arr.length < 4 ? '<button type="button" class="addsz" data-act="addsz" aria-label="Add another pack size at ' + esc(s.name) + '">+ size</button>' : "") + '</div>';
+    }).join("");
+    return '<article class="card" data-pid="' + p.id + '" data-name="' + esc(p.name.toLowerCase()) + '">' +
+      '<div class="chead"><h3>' + esc(p.name) + '</h3><div class="qty' + (p.qty > 1 ? " multi" : "") + '" role="group" aria-label="Quantity of ' + esc(p.name) + '">' +
+      '<button type="button" data-act="qty-dec" aria-label="Fewer ' + esc(p.name) + '">−</button><output aria-live="polite">' + p.qty + '</output><button type="button" data-act="qty-inc" aria-label="More ' + esc(p.name) + '">+</button></div></div>' +
+      '<div class="grid">' + cells + '</div><p class="hint" hidden></p></article>';
+  }
+  function refreshCard(card) {
+    var p = prodById(card.getAttribute("data-pid")); if (!p) return;
+    var r = rankProduct(p), showBest = r.L.length >= 2, bad = false, sizedN = 0, fams = {};
+    card.querySelectorAll(".offer").forEach(function (row) {
+      var sid = row.closest(".cell").getAttribute("data-sid"), oid = row.getAttribute("data-oid");
+      var o = oid ? findOffer(p.id, sid, oid) : null;
+      var z = o && o.size ? parseSize(o.size) : null;
+      if (z && !z.ok) bad = true;
+      if (z && z.ok && o && typeof o.price === "number") { sizedN++; fams[z.fam] = true; }
+      row.querySelector(".sz").classList.toggle("bad", !!(z && !z.ok));
+      var hit = o ? r.L.filter(function (x) { return x.o.id === o.id; })[0] : null;
+      var win = !!(hit && showBest && r.winners.indexOf(hit) > -1);
+      var parts = [];
+      if (hit && hit.up !== null) parts.push(fmtUnit(hit.up, hit.z.fam));
+      if (win) parts.push(r.unit ? "best value" : "cheapest");
+      row.classList.toggle("best", win);
+      row.querySelector(".unit").textContent = parts.join(" · ");
+    });
+    var msg = "";
+    if (bad) msg = "Size not understood. Try 2kg, 750ml, 6x330ml or 6.";
+    else if (Object.keys(fams).length > 1) msg = "These sizes mix weight, volume and pieces, so they cannot be compared per unit.";
+    else if (r.L.length >= 2 && sizedN > 0 && !r.unit) msg = "Add a size to every price to compare per unit.";
+    var hint = card.querySelector(".hint");
+    hint.textContent = msg; hint.hidden = !msg;
+  }
+  function renderPrices() {
+    var el = $("#v-prices");
+    if (!S.stores.length || !S.products.length) {
+      el.innerHTML = '<div class="empty"><b>Nothing to price yet.</b> Add at least one store and one item under Manage.</div>';
+      return;
+    }
+    var main = S.products.filter(function (p) { return !p.addon; }), add = S.products.filter(function (p) { return p.addon; });
+    var h = "";
+    if (main.length) h += '<div class="group-title">Shopping list</div>' + main.map(cardHtml).join("");
+    if (add.length) h += '<div class="group-title">Add-ons</div>' + add.map(cardHtml).join("");
+    el.innerHTML = h;
+    el.querySelectorAll(".card").forEach(refreshCard);
+    applyFilter();
+  }
+  function rerenderCard(pid) {
+    var old = $('#v-prices .card[data-pid="' + pid + '"]'), p = prodById(pid);
+    if (!old || !p) return null;
+    old.outerHTML = cardHtml(p);
+    var nc = $('#v-prices .card[data-pid="' + pid + '"]');
+    refreshCard(nc); applyFilter();
+    return nc;
+  }
+  var query = "";
+  function applyFilter() {
+    var q = query.trim().toLowerCase(), box = $("#v-prices"), cards = box.querySelectorAll(".card"), vis = 0;
+    cards.forEach(function (c) { var m = !q || c.getAttribute("data-name").indexOf(q) > -1; c.hidden = !m; if (m) vis++; });
+    box.querySelectorAll(".group-title").forEach(function (g) { g.hidden = !!q; });
+    $("#noMatch").hidden = !(tab === "prices" && q && cards.length && !vis);
+  }
+  $("#q").addEventListener("input", function (e) { query = e.target.value; applyFilter(); });
+  function getOrMakeOffer(pid, sid, row) {
+    var oid = row.getAttribute("data-oid");
+    var r = S.offers[pid] || (S.offers[pid] = {}), a = r[sid] || (r[sid] = []);
+    var o = oid ? findOffer(pid, sid, oid) : null;
+    if (!o) { o = { id: uid(), price: null, size: "", t: 0 }; a.push(o); row.setAttribute("data-oid", o.id); }
+    return o;
+  }
+  $("#v-prices").addEventListener("input", function (e) {
+    var t = e.target, f = t.dataset && t.dataset.f; if (!f) return;
+    var row = t.closest(".offer"), cell = t.closest(".cell"), card = t.closest(".card");
+    var o = getOrMakeOffer(card.getAttribute("data-pid"), cell.getAttribute("data-sid"), row), changed = false;
+    if (f === "price") {
+      var txt = t.value.replace(",", ".").trim(), n = parseFloat(txt);
+      var v = (txt === "" || isNaN(n) || n < 0) ? null : round2(n);
+      if (v !== o.price) { o.price = v; changed = true; }
+    } else {
+      var sv = t.value.trim().slice(0, 20);
+      if (sv !== o.size) { o.size = sv; changed = true; }
+    }
+    if (changed) { o.t = Date.now(); o.d = 1; save(); }
+    refreshCard(card); updateHead();
+  });
+  $("#v-prices").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-act]"); if (!b) return;
+    var card = b.closest(".card"), pid = card.getAttribute("data-pid"), p = prodById(pid), act = b.dataset.act;
+    if (!p) return;
+    if (act === "qty-dec" || act === "qty-inc") {
+      p.qty = Math.max(1, Math.min(99, p.qty + (act === "qty-inc" ? 1 : -1)));
+      save();
+      card.querySelector(".qty output").textContent = p.qty;
+      card.querySelector(".qty").classList.toggle("multi", p.qty > 1);
+      updateHead();
+      return;
+    }
+    var cell = b.closest(".cell"), sid = cell.getAttribute("data-sid");
+    var r = S.offers[pid] || (S.offers[pid] = {}), a = r[sid] || (r[sid] = []);
+    if (act === "addsz") {
+      if (!a.length) a.push({ id: uid(), price: null, size: "", t: 0 });
+      if (a.length >= 4) return;
+      a.push({ id: uid(), price: null, size: "", t: 0 });
+      save();
+      var nc = rerenderCard(pid);
+      var rows = nc ? nc.querySelectorAll('.cell[data-sid="' + sid + '"] .offer') : [];
+      if (rows.length) { var inp = rows[rows.length - 1].querySelector('input[data-f="size"]'); if (inp) inp.focus(); }
+    } else if (act === "rmoffer") {
+      var oid = b.closest(".offer").getAttribute("data-oid");
+      r[sid] = a.filter(function (o) { return o.id !== oid; });
+      if (!r[sid].length) delete r[sid];
+      save(); rerenderCard(pid); updateHead();
+    }
+  });
+  $("#v-prices").addEventListener("focusin", function (e) { if (e.target.dataset && e.target.dataset.f) { try { e.target.select(); } catch (err) {} } });
+  $("#v-prices").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || !e.target.dataset || !e.target.dataset.f) return;
+    e.preventDefault();
+    var all = Array.prototype.filter.call($("#v-prices").querySelectorAll('input[data-f="price"]'), function (i) { return !i.closest(".card").hidden; });
+    var cur = e.target.dataset.f === "price" ? e.target : e.target.closest(".offer").querySelector('input[data-f="price"]');
+    var i = all.indexOf(cur);
+    if (i > -1 && all[i + 1]) all[i + 1].focus(); else e.target.blur();
+  });
+
+  /* ---------- results ---------- */
+  function compute() {
+    var rows = [], need = [], complete = [], like = [], mixed = [];
+    S.products.forEach(function (p) {
+      var r = rankProduct(p);
+      if (r.L.length < 2) need.push({ p: p, have: r.L.length }); else rows.push(r);
+    });
+    rows.forEach(function (r) {
+      var best = S.stores.map(function (s) { return bestAt(r, s.id); });
+      if (!best.length || best.some(function (b) { return !b; })) return;
+      r.bestBy = best;
+      complete.push(r);
+      var same = !r.unit || best.every(function (b) { return Math.abs(b.z.base - best[0].z.base) < 1e-9; });
+      (same ? like : mixed).push(r);
+    });
+    var totals = S.stores.map(function (s, i) {
+      var sum = 0; like.forEach(function (r) { sum += r.bestBy[i].price * r.p.qty; });
+      return { s: s, total: round2(sum) };
+    });
+    var best = null, ties = [];
+    if (like.length && S.stores.length >= 2) {
+      best = Math.min.apply(null, totals.map(function (t) { return t.total; }));
+      ties = totals.filter(function (t) { return t.total === best; });
+    }
+    var split = 0; like.forEach(function (r) { split += r.winners[0].price * r.p.qty; });
+    return { rows: rows, need: need, complete: complete, like: like, mixed: mixed, totals: totals, best: best, ties: ties, split: round2(split) };
+  }
+  var lastText = "";
+  function entryHtml(m) {
+    var r = m.r, w = m.w, p = r.p, qty = p.qty, meta = [];
+    if (w.z && w.z.ok) { meta.push(w.z.label); meta.push(fmtUnit(w.up, w.z.fam)); }
+    if (qty > 1) meta.push(money(w.price) + " each");
+    var others = r.L.filter(function (x) { return r.key(x) > r.min; }), note = "";
+    var tieNames = r.winners.filter(function (x) { return x.s.id !== w.s.id; }).map(function (x) { return x.s.name; });
+    if (tieNames.length) note = '<span class="tie">tie with ' + esc(tieNames.filter(function (n, i, a) { return a.indexOf(n) === i; }).join(", ")) + '</span>';
+    else if (others.length) {
+      var next = Math.min.apply(null, others.map(r.key)), diff = (next - r.min) / 10000;
+      note = '<span class="save">' + (r.unit ? money(round2(diff)) + FAMS[r.fam].tag + " cheaper" : "saves " + money(round2(diff))) + '</span>';
+    }
+    var on = S.bought[p.id];
+    return '<li' + (on ? ' class="got"' : '') + '><label class="tick"><input type="checkbox" data-bought="' + p.id + '"' + (on ? " checked" : "") + ' aria-label="In my basket: ' + esc(p.name) + '"><span class="nm">' + esc(p.name) + (qty > 1 ? " ×" + qty : "") + (meta.length ? "<small>" + esc(meta.join(" · ")) + "</small>" : "") + '</span></label><span class="price">' + money(round2(w.price * qty)) + note + '</span></li>';
+  }
+  function renderResults() {
+    var el = $("#v-results");
+    if (S.stores.length < 1) { el.innerHTML = '<div class="empty"><b>Add a store to compare.</b> Use Manage.</div>'; return; }
+    var c = compute();
+    if (!c.rows.length) {
+      el.innerHTML = '<div class="empty"><b>No comparisons yet.</b> Enter two or more prices for any item, at different stores or in different pack sizes, and the groups by store will appear here.</div>';
+      lastText = ""; return;
+    }
+    var h = "";
+    if (c.best !== null) {
+      var names = c.ties.map(function (t) { return t.s.name; }).join(" & "), left = c.rows.length - c.like.length;
+      h += '<section class="hero"><small>' + (c.ties.length > 1 ? "Cheapest overall (tie)" : "Cheapest overall") + '</small><div class="big">' + esc(names) + '</div><div class="tot">' + money(c.best) + '</div><p>Total for the ' + c.like.length + ' item' + (c.like.length === 1 ? "" : "s") + ' priced at every store in the same pack size, counting your quantities.' + (left ? " " + left + " item" + (left === 1 ? " is" : "s are") + " left out (missing a price at a store, or packs of different sizes)." : "") + '</p></section>';
+      var max = Math.max.apply(null, c.totals.map(function (t) { return t.total; })) || 1;
+      h += '<section class="card"><h2>Basket total by store</h2><div class="bars">' + c.totals.map(function (t) {
+        var win = t.total === c.best;
+        return '<div class="bar' + (win ? " win" : "") + '"><span>' + esc(t.s.name) + '</span><span class="num">' + money(t.total) + '</span><div class="track"><i style="width:' + Math.max(4, Math.round(t.total / max * 100)) + '%"></i></div></div>';
+      }).join("") + '</div></section>';
+      if (c.split < c.best) {
+        h += '<section class="split">Buying each item where it is cheapest costs <b>' + money(c.split) + '</b>, which is <b>' + money(round2(c.best - c.split)) + '</b> less than shopping only at ' + esc(c.ties[0].s.name) + '. Use the lists below.</section>';
+      }
+    } else if (S.stores.length >= 2) {
+      h += '<section class="split">No item has a price at every store in the same pack size yet, so the stores cannot be ranked overall. The lists below use the prices you have.</section>';
+    }
+    var text = [];
+    h += '<div class="sechead"><h2>What to buy where</h2><button class="small" id="copyAll">Copy lists</button></div>';
+    S.stores.forEach(function (s) {
+      var mine = [], sub = 0;
+      c.rows.forEach(function (r) { var w = r.winners.filter(function (x) { return x.s.id === s.id; })[0]; if (w) { mine.push({ r: r, w: w }); sub += w.price * r.p.qty; } });
+      text.push(s.name + "\n" + (mine.length ? mine.map(function (m) { return "- " + m.r.p.name + (m.w.z && m.w.z.ok ? " (" + m.w.z.label + ")" : "") + (m.r.p.qty > 1 ? " x" + m.r.p.qty : ""); }).join("\n") : "- (nothing cheapest here)"));
+      h += '<section class="card"><div class="store-head"><h3>' + esc(s.name) + '</h3><span class="count">' + mine.length + ' item' + (mine.length === 1 ? "" : "s") + (mine.length ? " · " + money(round2(sub)) : "") + '</span></div>';
+      if (!mine.length) h += '<p class="none">Nothing is cheapest here.</p>';
+      else h += '<ul class="items">' + mine.map(entryHtml).join("") + '</ul>';
+      h += '</section>';
+    });
+    lastText = text.join("\n\n");
+    var perUnit = c.mixed.filter(function (r) { return r.unit; });
+    if (perUnit.length) {
+      h += '<section class="card"><h3>Compared per unit</h3><p class="note">Packs differ in size between stores, so these are ranked by price per kg or litre and left out of the totals above:</p><p class="note" style="color:var(--ink)">' + perUnit.map(function (r) { return esc(r.p.name); }).join(", ") + '</p></section>';
+    }
+    if (c.need.length) {
+      h += '<section class="card"><h3>Needs more prices</h3><p class="note">These items have fewer than two prices, so they cannot be compared yet.</p><p class="note" style="color:var(--ink)">' + c.need.map(function (n) { return esc(n.p.name); }).join(", ") + '</p></section>';
+    }
+    el.innerHTML = h;
+  }
+  $("#v-results").addEventListener("click", function (e) {
+    var b = e.target.closest("#copyAll"); if (!b || !lastText) return;
+    copyText(lastText).then(function (ok) { b.textContent = ok ? "Copied" : "Copy not allowed"; setTimeout(function () { b.textContent = "Copy lists"; }, 1500); });
+  });
+  $("#v-results").addEventListener("change", function (e) {
+    var t = e.target, pid = t.dataset && t.dataset.bought; if (!pid) return;
+    if (t.checked) S.bought[pid] = true; else delete S.bought[pid];
+    save();
+    $("#v-results").querySelectorAll('input[data-bought="' + pid + '"]').forEach(function (i) { i.checked = t.checked; i.closest("li").classList.toggle("got", t.checked); });
+    renderStrip();
+  });
+  $("#strip").addEventListener("click", function (e) {
+    if (e.target.id !== "clearTicks") return;
+    S.bought = {}; save(); renderResults(); renderStrip();
+  });
+
+  /* ---------- clipboard, share sheet, toast ---------- */
+  var toastT;
+  function toast(msg) {
+    var el = $("#toast"); el.textContent = msg; el.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(function () { el.hidden = true; }, 2800);
+  }
+  function copyText(text) {
+    try { if (window.BasketBridge && window.BasketBridge.copyText) { window.BasketBridge.copyText(text); return Promise.resolve(true); } } catch (e) {}
+    try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; }); } catch (e) {}
+    return Promise.resolve(false);
+  }
+  function readClip() {
+    try { if (window.BasketBridge && window.BasketBridge.readClipboard) return Promise.resolve(String(window.BasketBridge.readClipboard() || "")); } catch (e) {}
+    try { if (navigator.clipboard && navigator.clipboard.readText) return navigator.clipboard.readText(); } catch (e) {}
+    return Promise.reject(new Error("no clipboard"));
+  }
+  function doShare(text) {
+    try { if (window.BasketBridge && window.BasketBridge.shareText) { window.BasketBridge.shareText(text); return Promise.resolve("shared"); } } catch (e) {}
+    try { if (navigator.share) return navigator.share({ text: text }).then(function () { return "shared"; }, function (err) { return err && err.name === "AbortError" ? "cancel" : "fail"; }); } catch (e) {}
+    return Promise.resolve("fail");
+  }
+
+  /* ---------- share: send ---------- */
+  function enc(str) {
+    var bytes = new TextEncoder().encode(str), bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function dec(b64) {
+    var s = b64.replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    var bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  var shareSel = {};
+  function renderShareStores() {
+    $("#shareStores").innerHTML = S.stores.map(function (s) {
+      var n = countPrices(s.id);
+      return '<label class="tick"><input type="checkbox" data-store="' + s.id + '"' + (n ? "" : " disabled") + (n && shareSel[s.id] !== false ? " checked" : "") + '><span>' + esc(s.name) + '<small>' + n + ' price' + (n === 1 ? "" : "s") + '</small></span></label>';
+    }).join("") || '<p class="none">No stores yet.</p>';
+  }
+  function buildMessage() {
+    pruneEmpty();
+    var ids = S.stores.filter(function (s) { return countPrices(s.id) && shareSel[s.id] !== false; });
+    if (!ids.length) return "";
+    var payload = { v: 1, f: S.me.slice(0, 30), s: [] }, total = 0;
+    ids.forEach(function (s) {
+      var o = [];
+      S.products.forEach(function (p) { offersOf(p.id, s.id).forEach(function (x) { if (typeof x.price === "number") o.push([p.name, x.price, x.size || "", x.t || 0]); }); });
+      total += o.length; payload.s.push({ n: s.name, o: o });
+    });
+    return "Basket Compare prices" + (S.me ? " from " + S.me : "") + ": " + ids.map(function (s) { return s.name; }).join(", ") + " (" + total + " prices)\n" +
+      "In Basket Compare, open Share, then Get prices from a friend, and paste this message.\n\nBC1:" + enc(JSON.stringify(payload));
+  }
+  function refreshShareText() {
+    var t = buildMessage();
+    $("#shareOut").value = t;
+    $("#shareBtn").disabled = !t; $("#copyShare").disabled = !t;
+  }
+  $("#shareStores").addEventListener("change", function (e) {
+    var sid = e.target.dataset && e.target.dataset.store; if (!sid) return;
+    shareSel[sid] = e.target.checked; refreshShareText();
+  });
+  $("#meName").value = S.me;
+  $("#meName").addEventListener("input", function (e) { S.me = e.target.value.trim().slice(0, 30); save(); refreshShareText(); });
+  $("#shareBtn").addEventListener("click", function () {
+    var t = $("#shareOut").value; if (!t) return;
+    doShare(t).then(function (res) {
+      if (res === "fail") copyText(t).then(function (ok) { if (ok) toast("Copied. Paste it into WhatsApp."); else { $("#shareOut").focus(); $("#shareOut").select(); toast("Select the text and copy it."); } });
+    });
+  });
+  $("#copyShare").addEventListener("click", function () {
+    var t = $("#shareOut").value; if (!t) return;
+    copyText(t).then(function (ok) { if (ok) toast("Copied. Paste it into WhatsApp."); else { $("#shareOut").focus(); $("#shareOut").select(); toast("Select the text and copy it."); } });
+  });
+
+  /* ---------- share: receive ---------- */
+  var impData = null, impChecked = [];
+  function normKey(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  function findStoreByName(n) { var k = normKey(n); return S.stores.filter(function (s) { return normKey(s.name) === k; })[0] || null; }
+  function findProdByName(n) { var k = normKey(n); return S.products.filter(function (p) { return normKey(p.name) === k; })[0] || null; }
+  function parseIncoming(text) {
+    var m = /BC1:([A-Za-z0-9_-]+)/.exec(text || "");
+    if (!m) return { err: "That message does not contain Basket Compare prices. Paste the whole message, including the long code." };
+    var d;
+    try { d = JSON.parse(dec(m[1])); } catch (e) { return { err: "The code looks cut off or damaged. Ask your friend to send it again." }; }
+    if (!d || d.v !== 1 || !Array.isArray(d.s) || d.s.length < 1 || d.s.length > 12) return { err: "This message is from a different version of the app." };
+    var now = Date.now(), out = { f: typeof d.f === "string" ? d.f.slice(0, 30) : "", s: [] }, total = 0;
+    for (var i = 0; i < d.s.length; i++) {
+      var st = d.s[i];
+      if (!st || typeof st.n !== "string" || !st.n.trim() || !Array.isArray(st.o)) continue;
+      var rec = { n: st.n.trim().slice(0, 40), o: [] };
+      for (var j = 0; j < st.o.length && total < 800; j++) {
+        var e = st.o[j];
+        if (!Array.isArray(e) || typeof e[0] !== "string" || !e[0].trim()) continue;
+        var pr = Number(e[1]);
+        if (!isFinite(pr) || pr < 0 || pr > 1000000) continue;
+        var sz = typeof e[2] === "string" ? e[2].trim().slice(0, 20) : "";
+        var t = Number(e[3]);
+        if (!isFinite(t) || t < 0) t = 0;
+        if (t > now) t = now;
+        rec.o.push({ name: e[0].trim().slice(0, 60), price: round2(pr), size: sz, t: t });
+        total++;
+      }
+      if (rec.o.length) out.s.push(rec);
+    }
+    if (!out.s.length) return { err: "No prices found in that message." };
+    return out;
+  }
+  function planImport(d) {
+    return d.s.map(function (st) {
+      var store = findStoreByName(st.n), pl = { n: st.n, store: store, ops: [], same: 0, older: 0 };
+      st.o.forEach(function (e) {
+        var prod = findProdByName(e.name), key = sizeKey(e.size), cur = null;
+        if (store && prod) cur = offersOf(prod.id, store.id).filter(function (o) { return sizeKey(o.size) === key; })[0] || null;
+        if (!cur) pl.ops.push({ kind: "add", e: e });
+        else if (cur.price === e.price) pl.same++;
+        else if (e.t > (cur.t || 0)) pl.ops.push({ kind: "upd", e: e, old: cur.price });
+        else pl.older++;
+      });
+      return pl;
+    });
+  }
+  function renderPreview() {
+    var out = $("#impOut");
+    if (!impData) { out.innerHTML = ""; return; }
+    var plan = planImport(impData), any = plan.some(function (pl) { return pl.ops.length; });
+    var h = '<p class="note">' + (impData.f ? "From " + esc(impData.f) + ". " : "") + "Nothing is saved until you tap Apply.</p>";
+    plan.forEach(function (pl, i) {
+      if (impChecked[i] === undefined) impChecked[i] = pl.ops.length > 0;
+      var adds = pl.ops.filter(function (o) { return o.kind === "add"; }).length, upds = pl.ops.length - adds;
+      var parts = [];
+      if (adds) parts.push(adds + " new"); if (upds) parts.push(upds + " updated"); if (pl.same) parts.push(pl.same + " the same"); if (pl.older) parts.push(pl.older + " older than yours (kept yours)");
+      h += '<section class="card"><label class="tick"><input type="checkbox" data-imp="' + i + '"' + (impChecked[i] ? " checked" : "") + (pl.ops.length ? "" : " disabled") + '><span>' + esc(pl.n) + '<small>' + (pl.store ? "" : "New store. ") + esc(parts.join(", ") || "Nothing to change") + '</small></span></label>';
+      var shown = pl.ops.slice(0, 40);
+      shown.forEach(function (op) {
+        var e = op.e, nm = esc(e.name) + (e.size ? " · " + esc(e.size) : "");
+        h += '<div class="chg"><span>' + nm + '</span><span class="up">' + (op.kind === "upd" && op.old !== null ? money(op.old) + " → " + money(e.price) : "new " + money(e.price)) + '</span></div>';
+      });
+      if (pl.ops.length > shown.length) h += '<p class="note">and ' + (pl.ops.length - shown.length) + ' more</p>';
+      h += '</section>';
+    });
+    h += '<button class="primary" id="applyImp" type="button"' + (any ? "" : " disabled") + '>Apply changes</button>';
+    if (!any) h += '<p class="note">Nothing to change. You already have these prices, or newer ones.</p>';
+    out.innerHTML = h;
+  }
+  function previewImport() {
+    var res = parseIncoming($("#impText").value);
+    if (res.err) { impData = null; $("#impOut").innerHTML = '<p class="hint">' + esc(res.err) + '</p>'; return; }
+    impData = res; impChecked = []; renderPreview();
+  }
+  function applyImport() {
+    if (!impData) return;
+    var plan = planImport(impData), added = 0, updated = 0;
+    plan.forEach(function (pl, i) {
+      if (!impChecked[i] || !pl.ops.length) return;
+      var store = findStoreByName(pl.n);
+      if (!store) {
+        if (S.stores.length >= 30) return;
+        store = { id: uid(), name: pl.n }; S.stores.push(store);
+      }
+      pl.ops.forEach(function (op) {
+        var e = op.e, prod = findProdByName(e.name);
+        if (!prod) {
+          if (S.products.length >= 500) return;
+          prod = { id: uid(), name: e.name, addon: true, qty: 1 }; S.products.push(prod);
+        }
+        var r = S.offers[prod.id] || (S.offers[prod.id] = {}), a = r[store.id] || (r[store.id] = []);
+        var key = sizeKey(e.size), cur = a.filter(function (o) { return sizeKey(o.size) === key; })[0];
+        if (cur) { cur.price = e.price; cur.t = e.t; cur.d = 1; if (!cur.size) cur.size = e.size; updated++; }
+        else { a.push({ id: uid(), price: e.price, size: e.size, t: e.t, d: 1 }); added++; }
+      });
+    });
+    save();
+    impData = null; impChecked = []; $("#impOut").innerHTML = ""; $("#impText").value = "";
+    renderAll();
+    toast(added + updated ? "Added " + added + ", updated " + updated + "." : "Nothing changed.");
+  }
+  $("#impOut").addEventListener("change", function (e) {
+    var i = e.target.dataset && e.target.dataset.imp; if (i === undefined) return;
+    impChecked[Number(i)] = e.target.checked;
+  });
+  $("#impOut").addEventListener("click", function (e) { if (e.target.id === "applyImp") applyImport(); });
+  $("#prevBtn").addEventListener("click", previewImport);
+  $("#pasteBtn").addEventListener("click", function () {
+    readClip().then(function (t) { $("#impText").value = t; previewImport(); }, function () { $("#impText").focus(); toast("Press and hold in the box, then choose Paste."); });
+  });
+  window.bcIncoming = function (text) {
+    text = String(text || "");
+    var m = /\b([A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4})\b/.exec(text.toUpperCase());
+    if (!/BC1:/.test(text) && m && SYNC_OK) {
+      show("share");
+      if (S.sync) { toast("You are already in a circle. Leave it first to join another."); return; }
+      var c = $("#syncCode"); if (c) c.value = m[1];
+      toast("Code ready. Tap Join.");
+      return;
+    }
+    show("share");
+    $("#impText").value = text;
+    previewImport();
+  };
+
+  /* ---------- live sync ---------- */
+  function syncOn() { return SYNC_OK && !!(S.sync && S.sync.key); }
+  function fmtCode(c) { return c.replace(/(.{4})(?=.)/g, "$1-"); }
+  function normCode(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+  function genCode() {
+    var A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", out = "";
+    while (out.length < 16) {
+      var b = new Uint8Array(32); crypto.getRandomValues(b);
+      for (var i = 0; i < b.length && out.length < 16; i++) if (b[i] < 248) out += A[b[i] % 31];
+    }
+    return fmtCode(out);
+  }
+  function sha256hex(str) {
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    });
+  }
+  function rpc(name, args) {
+    var ctl = typeof AbortController === "function" ? new AbortController() : null;
+    var to = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+    var h = { "Content-Type": "application/json", apikey: SYNC.key };
+    if (/^eyJ/.test(SYNC.key)) h.Authorization = "Bearer " + SYNC.key;
+    return fetch(SYNC.url + "/rest/v1/rpc/" + name, { method: "POST", headers: h, body: JSON.stringify(args), signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (!r.ok) { var err = new Error((j && (j.message || j.hint)) || "HTTP " + r.status); err.status = r.status; throw err; }
+        return j;
+      });
+    }).then(function (v) { if (to) clearTimeout(to); return v; }, function (e) { if (to) clearTimeout(to); throw e; });
+  }
+  function friendly(e) {
+    if (e && /unknown circle/.test(e.message || "")) return "This circle no longer exists.";
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return "You are offline. Changes are saved and will send when you are back online.";
+    return "Cannot reach the sync service right now. Changes are saved and will send later.";
+  }
+  function storeOff(s) { return !!(S.sync && S.sync.off && S.sync.off[normKey(s.name)]); }
+  function markDirty(onlyStoreId) {
+    S.products.forEach(function (p) {
+      S.stores.forEach(function (s) {
+        if (onlyStoreId && s.id !== onlyStoreId) return;
+        offersOf(p.id, s.id).forEach(function (o) { if (typeof o.price === "number") o.d = 1; });
+      });
+    });
+  }
+  function pushDirty() {
+    var rows = [], refs = [];
+    S.products.forEach(function (p) {
+      S.stores.forEach(function (s) {
+        if (storeOff(s)) return;
+        offersOf(p.id, s.id).forEach(function (o) {
+          if (o.d && typeof o.price === "number") { rows.push({ s: s.name, p: p.name, z: o.size || "", k: sizeKey(o.size), v: o.price, t: o.t || 0 }); refs.push({ o: o, t: o.t }); }
+        });
+      });
+    });
+    var chain = Promise.resolve();
+    for (var i = 0; i < rows.length; i += 200) (function (i) {
+      chain = chain.then(function () {
+        return rpc("sync_push", { p_key: S.sync.key, p_author: S.me || "", p_rows: rows.slice(i, i + 200) }).then(function () {
+          refs.slice(i, i + 200).forEach(function (x) { if (x.o.t === x.t) delete x.o.d; });
+        });
+      });
+    })(i);
+    return chain.then(function () { if (rows.length) save({ quiet: true }); return rows.length; });
+  }
+  function cleanRemote(e) {
+    if (!e || typeof e.s !== "string" || typeof e.p !== "string") return null;
+    var v = Number(e.v), t = Number(e.t);
+    if (!isFinite(v) || v < 0 || v > 1000000) return null;
+    var s = e.s.trim().slice(0, 40), p = e.p.trim().slice(0, 60);
+    if (!s || !p) return null;
+    return { s: s, p: p, z: typeof e.z === "string" ? e.z.trim().slice(0, 20) : "", v: round2(v), t: isFinite(t) && t > 0 ? t : 0, a: typeof e.a === "string" ? e.a.slice(0, 30) : "" };
+  }
+  function applyRemote(rows, noLog) {
+    var changed = 0, who = {};
+    rows.forEach(function (raw) {
+      var e = cleanRemote(raw); if (!e) return;
+      if (S.sync.off[normKey(e.s)]) return;
+      var store = findStoreByName(e.s);
+      if (!store) { if (S.stores.length >= 30) return; store = { id: uid(), name: e.s }; S.stores.push(store); }
+      var prod = findProdByName(e.p);
+      if (!prod) { if (S.products.length >= 500) return; prod = { id: uid(), name: e.p, addon: true, qty: 1 }; S.products.push(prod); }
+      var r = S.offers[prod.id] || (S.offers[prod.id] = {}), a = r[store.id] || (r[store.id] = []);
+      var key = sizeKey(e.z), cur = a.filter(function (o) { return sizeKey(o.size) === key; })[0], old = null, did = false;
+      if (!cur) { a.push({ id: uid(), price: e.v, size: e.z, t: e.t }); did = true; }
+      else if (e.t > (cur.t || 0)) {
+        old = typeof cur.price === "number" ? cur.price : null;
+        if (cur.price !== e.v) did = true;
+        cur.price = e.v; cur.t = e.t; if (!cur.size) cur.size = e.z; delete cur.d;
+      }
+      if (did) {
+        changed++; who[e.a || "A friend"] = true;
+        if (!noLog) S.sync.log.unshift({ a: e.a, s: store.name, p: prod.name, z: e.z, o: old, v: e.v, t: Date.now() });
+      }
+    });
+    if (S.sync.log.length > 20) S.sync.log.length = 20;
+    return { changed: changed, who: Object.keys(who) };
+  }
+  function pullAll(full, noLog) {
+    var since = full ? 0 : (S.sync.seq || 0), changed = 0, who = {}, guard = 0;
+    function step() {
+      return rpc("sync_pull", { p_key: S.sync.key, p_since: since }).then(function (res) {
+        var out = applyRemote((res && res.rows) || [], noLog);
+        changed += out.changed; out.who.forEach(function (w) { who[w] = true; });
+        since = (res && Number(res.seq)) || since;
+        if (res && res.more && ++guard < 100) return step();
+      });
+    }
+    return step().then(function () {
+      S.sync.seq = full ? since : Math.max(S.sync.seq || 0, since);
+      return { changed: changed, who: Object.keys(who) };
+    });
+  }
+  var pendingRender = false;
+  function focusedField() { var a = document.activeElement; return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")); }
+  function refreshAfterRemote() {
+    if (focusedField()) { pendingRender = true; return; }
+    renderAll();
+  }
+  document.addEventListener("focusout", function () {
+    if (!pendingRender) return;
+    setTimeout(function () { if (pendingRender && !focusedField()) { pendingRender = false; renderAll(); } }, 250);
+  });
+  function syncTick(full) {
+    if (!syncOn() || sy.busy) return Promise.resolve();
+    sy.busy = true; renderSyncStatus();
+    var initial = !!S.sync.init;
+    return pullAll(full || initial, initial).then(function (out) {
+      return pushDirty().then(function () { return out; });
+    }).then(function (out) {
+      sy.err = ""; sy.lastOk = Date.now();
+      delete S.sync.init;
+      save({ quiet: true });
+      if (out.changed || initial) refreshAfterRemote();
+      if (out.changed && !initial) toast(out.changed + " price" + (out.changed === 1 ? "" : "s") + " updated by " + out.who.slice(0, 2).join(" and "));
+      return out;
+    }).catch(function (e) { sy.err = friendly(e); }).then(function () { sy.busy = false; renderSyncStatus(); });
+  }
+  function startSync() {
+    clearInterval(sy.timer);
+    if (!syncOn()) return;
+    sy.timer = setInterval(function () { if (!document.hidden) syncTick(); }, SYNC.poll || 7000);
+    syncTick(true);
+  }
+  function scheduleSync() {
+    if (!syncOn()) return;
+    clearTimeout(sy.pushT); sy.pushT = setTimeout(function () { syncTick(); }, SYNC.debounce || 1500);
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) syncTick(); });
+  window.addEventListener("online", function () { syncTick(); });
+
+  function syncMsg(text) { var m = $("#syncMsg"); if (m) { m.textContent = text; m.hidden = !text; } }
+  function createCircle() {
+    var nameEl = $("#syncName"), name = nameEl ? nameEl.value.trim().slice(0, 30) : "", code = genCode();
+    syncMsg("Creating your circle...");
+    return sha256hex(normCode(code)).then(function (key) {
+      return rpc("create_circle", { p_key: key, p_name: name }).then(function () {
+        S.sync = { key: key, code: code, name: name, seq: 0, off: {}, log: [], init: true };
+        markDirty(); save({ quiet: true });
+        renderSyncCard(); startSync();
+        toast("Circle created. Tap Invite a friend to share the code.");
+      });
+    }).catch(function (e) { syncMsg(friendly(e)); });
+  }
+  function joinCircle() {
+    var el = $("#syncCode"), c = normCode(el ? el.value : "");
+    if (c.length !== 16) { syncMsg("A code has 16 letters and numbers, like ABCD-EFGH-JKMN-PQRS."); return Promise.resolve(); }
+    syncMsg("Looking for that circle...");
+    return sha256hex(c).then(function (key) {
+      return rpc("circle_info", { p_key: key }).then(function (info) {
+        if (!info || !info.exists) { syncMsg("No circle found with that code. Check it and try again."); return; }
+        S.sync = { key: key, code: fmtCode(c), name: info.name || "", seq: 0, off: {}, log: [], init: true };
+        markDirty(); save({ quiet: true });
+        renderSyncCard(); startSync();
+        toast("Joined. Getting the circle's prices...");
+      });
+    }).catch(function (e) { syncMsg(friendly(e)); });
+  }
+  function inviteText() {
+    return "Join my BasketZ price circle" + (S.sync.name ? " \"" + S.sync.name + "\"" : "") + ".\nIn BasketZ, open Share, then Live sync, and enter this code:\n" + S.sync.code;
+  }
+  function ago(t) {
+    var m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return "just now";
+    if (m < 60) return m + " min ago";
+    var h = Math.round(m / 60);
+    return h < 24 ? h + " h ago" : Math.round(h / 24) + " d ago";
+  }
+  function renderSyncStatus() {
+    var el = $("#syncStatus"); if (!el) return;
+    el.className = "pill" + (sy.err ? " off" : "");
+    el.innerHTML = "<i></i>" + esc(sy.busy ? "Syncing..." : sy.err ? "Offline" : sy.lastOk ? "Live · synced " + new Date(sy.lastOk).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Connecting...");
+    var m = $("#syncErr"); if (m) { m.textContent = sy.err; m.hidden = !sy.err; }
+  }
+  function renderSyncCard() {
+    var el = $("#syncCard"); if (!el) return;
+    if (!SYNC_OK) { el.hidden = true; return; }
+    el.hidden = false;
+    var h;
+    if (!S.sync) {
+      h = '<h2>Live sync with friends</h2><p class="note">Make a price circle and share its code. Everyone in the circle sees each other\'s price updates within seconds, for the stores you choose. Only share the code with people you trust.</p>' +
+        '<div class="row"><input type="text" id="syncName" maxlength="30" placeholder="Circle name (optional)" autocomplete="off" aria-label="Circle name"><button class="primary" type="button" data-sync="create">Create</button></div>' +
+        '<p class="note">Already have a code from a friend?</p>' +
+        '<div class="row"><input type="text" id="syncCode" maxlength="24" placeholder="ABCD-EFGH-JKMN-PQRS" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Circle code"><button class="primary" type="button" data-sync="join">Join</button></div>' +
+        '<p class="hint" id="syncMsg" hidden></p>';
+    } else {
+      var stores = S.stores.map(function (s) {
+        var n = countPrices(s.id), off = storeOff(s);
+        return '<label class="tick"><input type="checkbox" data-syncstore="' + s.id + '"' + (off ? "" : " checked") + '><span>' + esc(s.name) + '<small>' + n + ' price' + (n === 1 ? "" : "s") + (off ? " · not syncing" : "") + '</small></span></label>';
+      }).join("");
+      var log = (S.sync.log || []).slice(0, 8).map(function (x) {
+        return '<div class="chg"><span>' + esc(x.a || "A friend") + ' · ' + esc(x.p) + (x.z ? " " + esc(x.z) : "") + ' at ' + esc(x.s) + '<small>' + esc(ago(x.t)) + '</small></span><span class="up">' + (typeof x.o === "number" ? money(x.o) + " → " : "") + money(x.v) + '</span></div>';
+      }).join("");
+      h = '<div class="sechead"><h2>Live sync</h2><span id="syncStatus" class="pill"></span></div>' +
+        '<p class="note">' + (S.sync.name ? esc(S.sync.name) + ". " : "") + 'Friends with this code see your price updates, and you see theirs.</p>' +
+        '<div class="codebox" id="syncCodeShow">' + esc(S.sync.code) + '</div>' +
+        '<div class="row two"><button type="button" class="primary" data-sync="invite">Invite a friend</button><button type="button" data-sync="copycode">Copy code</button></div>' +
+        '<p class="note">Stores to sync</p><div class="checks" id="syncStores">' + (stores || '<p class="none">No stores yet.</p>') + '</div>' +
+        (log ? '<p class="note">Recent changes</p><div id="syncLog">' + log + '</div>' : "") +
+        '<p class="hint" id="syncErr" hidden></p>' +
+        '<div class="row two"><button type="button" data-sync="now">Sync now</button><button type="button" class="danger" data-sync="leave">Leave circle</button></div>';
+    }
+    el.innerHTML = h;
+    renderSyncStatus();
+  }
+  $("#syncCard").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-sync]"); if (!b) return;
+    var act = b.dataset.sync;
+    if (act === "create") { createCircle(); return; }
+    if (act === "join") { joinCircle(); return; }
+    if (!S.sync) return;
+    if (act === "now") { syncTick(true); return; }
+    if (act === "copycode") { copyText(S.sync.code).then(function (ok) { toast(ok ? "Code copied." : "Press and hold the code to copy it."); }); return; }
+    if (act === "invite") {
+      var t = inviteText();
+      doShare(t).then(function (res) { if (res === "fail") copyText(t).then(function (ok) { toast(ok ? "Invite copied. Paste it into WhatsApp." : "Press and hold the code to copy it."); }); });
+      return;
+    }
+    if (act === "leave") {
+      if (sy.armed !== b) {
+        sy.armed = b; b.textContent = "Tap again to leave";
+        setTimeout(function () { if (sy.armed === b && document.body.contains(b)) { b.textContent = "Leave circle"; sy.armed = null; } }, 3000);
+        return;
+      }
+      sy.armed = null; clearInterval(sy.timer); clearTimeout(sy.pushT);
+      S.sync = null; sy.err = ""; sy.lastOk = 0; save({ quiet: true });
+      renderSyncCard(); toast("Left the circle. Your prices stay on this phone.");
+    }
+  });
+  $("#syncCard").addEventListener("change", function (e) {
+    var sid = e.target.dataset && e.target.dataset.syncstore; if (!sid || !S.sync) return;
+    var s = S.stores.filter(function (x) { return x.id === sid; })[0]; if (!s) return;
+    var k = normKey(s.name);
+    if (e.target.checked) { delete S.sync.off[k]; markDirty(sid); } else S.sync.off[k] = true;
+    save(); renderSyncCard();
+  });
+
+  /* ---------- manage tab ---------- */
+  function renderManage() {
+    var h = '<section class="card"><h2>Stores</h2><div>' + (S.stores.length ? S.stores.map(function (s) {
+      return '<div class="mrow"><span>' + esc(s.name) + '</span><button class="small danger" data-act="rm-store" data-id="' + s.id + '">Remove</button></div>';
+    }).join("") : '<p class="none">No stores yet.</p>') + '</div><form class="row" id="fStore"><input type="text" id="newStore" placeholder="New store, e.g. Shoprite" autocomplete="off" aria-label="New store name"><button class="primary" type="submit">Add</button></form></section>';
+    h += '<section class="card"><h2>Items</h2><div>' + (S.products.length ? S.products.map(function (p) {
+      return '<div class="mrow"><span>' + esc(p.name) + (p.addon ? '<em class="badge" style="font-style:normal">Add-on</em>' : "") + '</span><button class="small danger" data-act="rm-prod" data-id="' + p.id + '">Remove</button></div>';
+    }).join("") : '<p class="none">No items yet.</p>') + '</div><form id="fProd" style="display:flex;flex-direction:column;gap:8px"><div class="row"><input type="text" id="newProd" placeholder="New item, e.g. Bread" autocomplete="off" aria-label="New item name"><button class="primary" type="submit">Add</button></div><label class="chk"><input type="checkbox" id="newAddon"> Put in Add-ons</label></form></section>';
+    h += '<section class="card"><h2>Data</h2><p class="note">' + (backupOn ? "Your prices are saved on this phone and backed up to your account." : "Your prices are saved inside this app on your phone. Clearing the app's storage erases them.") + '</p><div><button class="danger" data-act="clear">Clear all prices</button></div></section>';
+    $("#v-manage").innerHTML = h;
+  }
+  var armed = null;
+  $("#v-manage").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-act]"); if (!b) return;
+    if (armed !== b) {
+      if (armed) { armed.classList.remove("armed"); armed.textContent = armed.dataset.label; }
+      armed = b; b.dataset.label = b.textContent; b.classList.add("armed"); b.textContent = "Tap again to confirm";
+      setTimeout(function () { if (armed === b && document.body.contains(b)) { b.classList.remove("armed"); b.textContent = b.dataset.label; armed = null; } }, 3000);
+      return;
+    }
+    armed = null;
+    var act = b.dataset.act, id = b.dataset.id;
+    if (act === "rm-store") {
+      S.stores = S.stores.filter(function (s) { return s.id !== id; });
+      Object.keys(S.offers).forEach(function (k) { delete S.offers[k][id]; });
+      delete shareSel[id];
+    }
+    if (act === "rm-prod") { S.products = S.products.filter(function (p) { return p.id !== id; }); delete S.offers[id]; delete S.bought[id]; }
+    if (act === "clear") { S.offers = {}; S.bought = {}; }
+    save(); renderAll();
+  });
+  $("#v-manage").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (e.target.id === "fStore") {
+      var n = $("#newStore").value.trim(); if (!n) return;
+      S.stores.push({ id: uid(), name: n });
+    } else if (e.target.id === "fProd") {
+      var q = $("#newProd").value.trim(); if (!q) return;
+      S.products.push({ id: uid(), name: q, addon: $("#newAddon").checked, qty: 1 });
+    } else return;
+    save(); renderAll();
+    var f = $(e.target.id === "fStore" ? "#newStore" : "#newProd"); if (f) f.focus();
+  });
+
+  /* ---------- tabs ---------- */
+  function show(t) {
+    if (tab === "prices" && t !== "prices") pruneEmpty();
+    tab = t;
+    ["prices", "results", "share", "manage"].forEach(function (k) { $("#v-" + k).hidden = k !== t; });
+    document.querySelectorAll("nav button").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"); });
+    if (t === "prices") renderPrices();
+    if (t === "results") renderResults();
+    if (t === "share") { renderShareStores(); refreshShareText(); renderSyncCard(); }
+    if (t === "manage") renderManage();
+    $("#searchRow").hidden = t !== "prices";
+    applyFilter();
+    renderStrip();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll("nav button").forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.tab); }); });
+  function renderAll() {
+    renderPrices(); renderManage(); renderShareStores(); refreshShareText(); renderSyncCard();
+    if (tab === "results") renderResults();
+    updateHead();
+  }
+  renderAll();
+  startSync();
+})();
+</script>
