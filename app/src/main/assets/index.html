@@ -109,6 +109,8 @@ details.tip p { margin: 0 0 6px; }
 .items li:first-child { border-top: 0; }
 .items .price { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .items .save { color: var(--accent); font-size: 12px; display: block; text-align: right; font-family: var(--font-body); }
+.items .bud { color: var(--muted); font-size: 12px; display: block; text-align: right; font-family: var(--font-body); }
+.items .bud.over { color: var(--warn); font-weight: 600; }
 .items .tie { color: var(--warn); font-size: 12px; display: block; text-align: right; font-family: var(--font-body); }
 .items li.got .tick span.nm { text-decoration: line-through; color: var(--muted); }
 .none { color: var(--muted); font-size: 14px; margin: 0; }
@@ -236,9 +238,17 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       <textarea id="shareOut" readonly rows="4" aria-label="Message to send" placeholder="Enter some prices first, then your message appears here."></textarea>
       <div class="row two"><button class="primary" id="shareBtn" type="button">Share</button><button id="copyShare" type="button">Copy</button></div>
     </section>
+    <section class="card" id="bzCard">
+      <h2>Send basket to BudgetZ</h2>
+      <p class="note">Send what you compared to your BudgetZ budget app. Choose where the prices come from, share the message to BudgetZ, and it adds the items to your plan.</p>
+      <div class="checks" id="bzSrc"></div>
+      <label class="tick" id="bzTickRow" hidden><input type="checkbox" id="bzTicked"><span>Only items I have ticked in Results</span></label>
+      <textarea id="bzOut" readonly rows="3" aria-label="Message for BudgetZ" placeholder="Enter some prices first, then your message appears here."></textarea>
+      <div class="row two"><button class="primary" id="bzShare" type="button">Share</button><button id="bzCopy" type="button">Copy</button></div>
+    </section>
     <section class="card">
-      <h2>Get prices from a friend</h2>
-      <p class="note">Paste the whole message you received. You see what would change before anything is saved. Newer prices replace yours, older ones are ignored, and nothing is ever deleted. Only import from people you trust.</p>
+      <h2>Get prices or a budget</h2>
+      <p class="note">Paste the whole message you received, from a friend or from BudgetZ. You see what would change before anything is saved. Newer prices replace yours, older ones are ignored, and nothing is ever deleted. Only import from people you trust.</p>
       <textarea id="impText" rows="4" placeholder="Paste the message here" aria-label="Message from a friend"></textarea>
       <div class="row two"><button id="pasteBtn" type="button">Paste</button><button class="primary" id="prevBtn" type="button">Preview</button></div>
       <div id="impOut" class="list"></div>
@@ -277,7 +287,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var p = [];
     MAIN.forEach(function (n) { p.push({ id: uid(), name: n, addon: false, qty: 1 }); });
     ADD.forEach(function (n) { p.push({ id: uid(), name: n, addon: true, qty: 1 }); });
-    return { v: 2, t: 0, stores: ["Choppies", "Sefalana", "Spar"].map(function (n) { return { id: uid(), name: n }; }), products: p, offers: {}, bought: {}, me: "", sync: null };
+    return { v: 2, t: 0, stores: ["Choppies", "Sefalana", "Spar"].map(function (n) { return { id: uid(), name: n }; }), products: p, offers: {}, bought: {}, me: "", sync: null, budget: null };
   }
   /* Older saves kept one price per store in S.prices. Version 2 keeps a list of offers (price + pack size) per store. */
   function normalize(st) {
@@ -285,6 +295,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     st.v = 2;
     st.offers = st.offers || {};
     st.bought = st.bought || {};
+    var bg = st.budget;
+    st.budget = bg && typeof bg === "object" && bg.items && typeof bg.items === "object" && isFinite(bg.total) ? bg : null;
     st.me = typeof st.me === "string" ? st.me : "";
     if (st.prices) {
       Object.keys(st.prices).forEach(function (pid) {
@@ -614,6 +626,18 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     return { rows: rows, need: need, complete: complete, like: like, mixed: mixed, totals: totals, best: best, ties: ties, split: round2(split) };
   }
   var lastText = "";
+  /* Compare the cheapest basket with the grocery budget sent from BudgetZ. */
+  function budgetNote(c) {
+    if (!S.budget) return "";
+    var bud = 0, cost = 0, k = 0;
+    c.like.forEach(function (r) { var b = S.budget.items[normKey(r.p.name)]; if (b) { bud += b.a; cost += r.winners[0].price * r.p.qty; k++; } });
+    var h = '<section class="split">BudgetZ groceries budget: <b>' + money(S.budget.total) + '</b>.';
+    if (k) {
+      var diff = round2(bud - cost);
+      h += ' For the ' + k + ' compared item' + (k === 1 ? "" : "s") + ' you budgeted, you set aside <b>' + money(round2(bud)) + '</b>. Buying each where it is cheapest costs <b>' + money(round2(cost)) + '</b>, which is <b>' + money(Math.abs(diff)) + '</b> ' + (diff >= 0 ? "under" : "over") + ' budget.';
+    } else h += ' None of your compared items match a budget line yet.';
+    return h + '</section>';
+  }
   function entryHtml(m) {
     var r = m.r, w = m.w, p = r.p, qty = p.qty, meta = [];
     if (w.z && w.z.ok) { meta.push(w.z.label); meta.push(fmtUnit(w.up, w.z.fam)); }
@@ -625,6 +649,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       var next = Math.min.apply(null, others.map(r.key)), diff = (next - r.min) / 10000;
       note = '<span class="save">' + (r.unit ? money(round2(diff)) + FAMS[r.fam].tag + " cheaper" : "saves " + money(round2(diff))) + '</span>';
     }
+    var bd = S.budget && S.budget.items[normKey(p.name)];
+    if (bd) note += '<span class="bud' + (round2(w.price * qty) > bd.a ? " over" : "") + '">budget ' + money(bd.a) + '</span>';
     var on = S.bought[p.id];
     return '<li' + (on ? ' class="got"' : '') + '><label class="tick"><input type="checkbox" data-bought="' + p.id + '"' + (on ? " checked" : "") + ' aria-label="In my basket: ' + esc(p.name) + '"><span class="nm">' + esc(p.name) + (qty > 1 ? " ×" + qty : "") + (meta.length ? "<small>" + esc(meta.join(" · ")) + "</small>" : "") + '</span></label><span class="price">' + money(round2(w.price * qty)) + note + '</span></li>';
   }
@@ -651,6 +677,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     } else if (S.stores.length >= 2) {
       h += '<section class="split">No item has a price at every store in the same pack size yet, so the stores cannot be ranked overall. The lists below use the prices you have.</section>';
     }
+    h += budgetNote(c);
     var text = [];
     h += '<div class="sechead"><h2>What to buy where</h2><button class="small" id="copyAll">Copy lists</button></div>';
     S.stores.forEach(function (s) {
@@ -765,6 +792,73 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     copyText(t).then(function (ok) { if (ok) toast("Copied. Paste it into WhatsApp."); else { $("#shareOut").focus(); $("#shareOut").select(); toast("Select the text and copy it."); } });
   });
 
+  /* ---------- BudgetZ link: send a basket, receive a budget ---------- */
+  var bzSrc = "split";
+  function bzItems(src, onlyTicked) {
+    var out = [], total = 0;
+    S.products.forEach(function (p) {
+      if (onlyTicked && !S.bought[p.id]) return;
+      var r = rankProduct(p); if (!r.L.length) return;
+      var w = src === "split" ? r.winners[0] : bestAt(r, src); if (!w) return;
+      out.push([p.name, round2(w.price), p.qty, w.o.size || ""]); total += w.price * p.qty;
+    });
+    return { items: out.slice(0, 300), total: round2(total) };
+  }
+  function bzLabel(src) { if (src === "split") return "Cheapest per item"; var s = S.stores.filter(function (x) { return x.id === src; })[0]; return s ? s.name : "Basket"; }
+  function renderBzSrc() {
+    var box = $("#bzSrc"); if (!box) return;
+    if (bzSrc !== "split" && !S.stores.some(function (s) { return s.id === bzSrc; })) bzSrc = "split";
+    var onlyT = $("#bzTicked").checked;
+    var opts = [{ id: "split", name: "Cheapest per item" }].concat(S.stores.map(function (s) { return { id: s.id, name: s.name }; }));
+    box.innerHTML = opts.map(function (o) {
+      var n = bzItems(o.id, onlyT).items.length;
+      return '<label class="tick"><input type="radio" name="bzsrc" value="' + esc(o.id) + '"' + (bzSrc === o.id ? " checked" : "") + (n ? "" : " disabled") + '><span>' + esc(o.name) + '<small>' + n + ' item' + (n === 1 ? "" : "s") + '</small></span></label>';
+    }).join("");
+    $("#bzTickRow").hidden = !Object.keys(S.bought).length;
+    var b = bzItems(bzSrc, onlyT), text = "";
+    if (b.items.length) text = "Basket Compare basket for BudgetZ: " + bzLabel(bzSrc) + " (" + b.items.length + " items, " + money(b.total) + ")\n" +
+      "In BudgetZ open Plan, then Import from BasketZ, and paste this message.\n\nBZB1:" + enc(JSON.stringify({ v: 1, s: bzLabel(bzSrc).slice(0, 40), i: b.items }));
+    $("#bzOut").value = text; $("#bzShare").disabled = !text; $("#bzCopy").disabled = !text;
+  }
+  $("#bzSrc").addEventListener("change", function (e) { if (e.target.name !== "bzsrc") return; bzSrc = e.target.value; renderBzSrc(); });
+  $("#bzTicked").addEventListener("change", renderBzSrc);
+  $("#bzShare").addEventListener("click", function () {
+    var t = $("#bzOut").value; if (!t) return;
+    doShare(t).then(function (res) { if (res === "fail") copyText(t).then(function (ok) { toast(ok ? "Copied. Paste it into BudgetZ." : "Select the text and copy it."); }); });
+  });
+  $("#bzCopy").addEventListener("click", function () {
+    var t = $("#bzOut").value; if (!t) return;
+    copyText(t).then(function (ok) { if (ok) toast("Copied. Paste it into BudgetZ."); else { $("#bzOut").focus(); $("#bzOut").select(); toast("Select the text and copy it."); } });
+  });
+  var budgetPending = null;
+  function parseBudget(text) {
+    var m = /BZG1:([A-Za-z0-9_-]+)/.exec(text || ""); if (!m) return null;
+    var d; try { d = JSON.parse(dec(m[1])); } catch (e) { return { err: "The budget code looks cut off. Copy the whole message from BudgetZ and paste it again." }; }
+    if (!d || d.v !== 1 || !Array.isArray(d.i)) return { err: "This message is from a different version of BudgetZ." };
+    var items = {}, n = 0, total = 0;
+    d.i.slice(0, 300).forEach(function (e) {
+      if (!Array.isArray(e) || typeof e[0] !== "string") return;
+      var a = Number(e[1]), k = normKey(e[0]); if (!isFinite(a) || a < 0 || a > 1000000 || !k) return;
+      if (!items[k]) n++; items[k] = { n: e[0].trim().slice(0, 60), a: round2(a) };
+    });
+    Object.keys(items).forEach(function (k) { total += items[k].a; });
+    if (!n) return { err: "No budget lines found in that message." };
+    return { budget: { total: round2(total), items: items, t: Date.now(), month: typeof d.m === "string" ? d.m.slice(0, 7) : "" } };
+  }
+  function renderBudgetPreview() {
+    var b = budgetPending, keys = Object.keys(b.items), h = '<p class="note">Nothing is saved until you tap Apply.</p>';
+    h += '<section class="card"><b>Groceries budget' + (b.month ? " for " + esc(b.month) : "") + '</b><p class="note">' + keys.length + ' item' + (keys.length === 1 ? "" : "s") + ' · ' + money(b.total) + ' in total. ' + (S.budget ? "This replaces the budget you have now." : "Results will show your cheapest basket against it.") + '</p>';
+    keys.slice(0, 40).forEach(function (k) { h += '<div class="chg"><span>' + esc(b.items[k].n) + '</span><span class="up">' + money(b.items[k].a) + '</span></div>'; });
+    if (keys.length > 40) h += '<p class="note">and ' + (keys.length - 40) + ' more</p>';
+    $("#impOut").innerHTML = h + '</section><button class="primary" id="applyBudget" type="button">Apply budget</button>';
+  }
+  function applyBudget() {
+    if (!budgetPending) return;
+    S.budget = budgetPending; budgetPending = null; save();
+    $("#impOut").innerHTML = ""; $("#impText").value = ""; renderAll();
+    toast("Budget saved. See it in Results.");
+  }
+
   /* ---------- share: receive ---------- */
   var impData = null, impChecked = [];
   function normKey(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ""); }
@@ -836,6 +930,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     out.innerHTML = h;
   }
   function previewImport() {
+    var bg = parseBudget($("#impText").value);
+    if (bg) {
+      impData = null; budgetPending = null;
+      if (bg.err) { $("#impOut").innerHTML = '<p class="hint">' + esc(bg.err) + '</p>'; return; }
+      budgetPending = bg.budget; renderBudgetPreview(); return;
+    }
+    budgetPending = null;
     var res = parseIncoming($("#impText").value);
     if (res.err) { impData = null; $("#impOut").innerHTML = '<p class="hint">' + esc(res.err) + '</p>'; return; }
     impData = res; impChecked = []; renderPreview();
@@ -871,7 +972,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var i = e.target.dataset && e.target.dataset.imp; if (i === undefined) return;
     impChecked[Number(i)] = e.target.checked;
   });
-  $("#impOut").addEventListener("click", function (e) { if (e.target.id === "applyImp") applyImport(); });
+  $("#impOut").addEventListener("click", function (e) { if (e.target.id === "applyImp") applyImport(); if (e.target.id === "applyBudget") applyBudget(); });
   $("#prevBtn").addEventListener("click", previewImport);
   $("#pasteBtn").addEventListener("click", function () {
     readClip().then(function (t) { $("#impText").value = t; previewImport(); }, function () { $("#impText").focus(); toast("Press and hold in the box, then choose Paste."); });
@@ -879,7 +980,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   window.bcIncoming = function (text) {
     text = String(text || "");
     var m = /\b([A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4})\b/.exec(text.toUpperCase());
-    if (!/BC1:/.test(text) && m && SYNC_OK) {
+    if (!/BC1:|BZG1:/.test(text) && m && SYNC_OK) {
       show("share");
       if (S.sync) { toast("You are already in a circle. Leave it first to join another."); return; }
       var c = $("#syncCode"); if (c) c.value = m[1];
@@ -1155,7 +1256,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     h += '<section class="card"><h2>Items</h2><div>' + (S.products.length ? S.products.map(function (p) {
       return '<div class="mrow"><span>' + esc(p.name) + (p.addon ? '<em class="badge" style="font-style:normal">Add-on</em>' : "") + '</span><button class="small danger" data-act="rm-prod" data-id="' + p.id + '">Remove</button></div>';
     }).join("") : '<p class="none">No items yet.</p>') + '</div><form id="fProd" style="display:flex;flex-direction:column;gap:8px"><div class="row"><input type="text" id="newProd" placeholder="New item, e.g. Bread" autocomplete="off" aria-label="New item name"><button class="primary" type="submit">Add</button></div><label class="chk"><input type="checkbox" id="newAddon"> Put in Add-ons</label></form></section>';
-    h += '<section class="card"><h2>Data</h2><p class="note">' + (backupOn ? "Your prices are saved on this phone and backed up to your account." : "Your prices are saved inside this app on your phone. Clearing the app's storage erases them.") + '</p><div><button class="danger" data-act="clear">Clear all prices</button></div></section>';
+    h += '<section class="card"><h2>Data</h2><p class="note">' + (backupOn ? "Your prices are saved on this phone and backed up to your account." : "Your prices are saved inside this app on your phone. Clearing the app's storage erases them.") + '</p><div><button class="danger" data-act="clear">Clear all prices</button></div>' + (S.budget ? '<p class="note" style="margin-top:12px">BudgetZ budget: ' + money(S.budget.total) + '</p><div><button class="danger" data-act="clearbudget">Remove BudgetZ budget</button></div>' : "") + '</section>';
     $("#v-manage").innerHTML = h;
   }
   var armed = null;
@@ -1176,6 +1277,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     }
     if (act === "rm-prod") { S.products = S.products.filter(function (p) { return p.id !== id; }); delete S.offers[id]; delete S.bought[id]; }
     if (act === "clear") { S.offers = {}; S.bought = {}; }
+    if (act === "clearbudget") S.budget = null;
     save(); renderAll();
   });
   $("#v-manage").addEventListener("submit", function (e) {
@@ -1199,7 +1301,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     document.querySelectorAll("nav button").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"); });
     if (t === "prices") renderPrices();
     if (t === "results") renderResults();
-    if (t === "share") { renderShareStores(); refreshShareText(); renderSyncCard(); }
+    if (t === "share") { renderShareStores(); refreshShareText(); renderBzSrc(); renderSyncCard(); }
     if (t === "manage") renderManage();
     $("#searchRow").hidden = t !== "prices";
     applyFilter();
@@ -1208,7 +1310,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
   document.querySelectorAll("nav button").forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.tab); }); });
   function renderAll() {
-    renderPrices(); renderManage(); renderShareStores(); refreshShareText(); renderSyncCard();
+    renderPrices(); renderManage(); renderShareStores(); refreshShareText(); renderBzSrc(); renderSyncCard();
     if (tab === "results") renderResults();
     updateHead();
   }
