@@ -24,3 +24,7 @@ The Share tab can create a price circle: a secret code you give to friends. Ever
 ## Bundles
 
 The Bundles tab compares a multi-buy deal (items for one price at one store) with buying the same items one by one at that store, and with the cheapest store for each item. Bundles stay on your phone and are not part of live sync or price messages.
+
+## Updating
+
+Every push to main builds the APK and publishes it as a GitHub release (tag `build-<versionCode>`). In the app, Manage > App updates > Check for updates downloads the newest release and opens the Android installer. Bump `versionCode` in `app/build.gradle` for each release. The first install of an updater-enabled version must be done by hand.

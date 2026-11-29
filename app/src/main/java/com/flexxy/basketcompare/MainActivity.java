@@ -1,6 +1,17 @@
 package com.flexxy.basketcompare;
 
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
+import android.database.Cursor;
+import android.os.Build;
+import android.provider.Settings;
+import android.widget.Toast;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.util.Locale;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -29,6 +40,15 @@ public class MainActivity extends Activity {
     private boolean pageReady = false;
     private String pendingShare = null;
 
+    // Self-update: only downloads from this project's GitHub releases.
+    private static final String UPDATE_PREFIX = "https://github.com/branden-ellwood/basketz/releases/download/";
+    private String pendingUpdateUrl = null;
+    private long downloadId = -1;
+    private boolean receiverRegistered = false;
+    private boolean apkReady = false;
+    private boolean resumed = false;
+    private File updateFile = null;
+
     /** Functions the page can call. Only the bundled page is ever loaded, see shouldOverrideUrlLoading. */
     public class Bridge {
         @JavascriptInterface
@@ -56,6 +76,27 @@ public class MainActivity extends Activity {
                     if (cm != null) {
                         cm.setPrimaryClip(ClipData.newPlainText("BasketZ prices", text));
                     }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String appVersion() {
+            try {
+                PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                long code = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+                return code + "|" + pi.versionName;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void installUpdate(final String url) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    startUpdate(url);
                 }
             });
         }
@@ -178,13 +219,131 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         web.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         web.onResume();
+        // Back from the "allow installs" settings screen: carry on with the update.
+        if (pendingUpdateUrl != null && canInstall()) {
+            String u = pendingUpdateUrl;
+            pendingUpdateUrl = null;
+            startUpdate(u);
+        }
+        if (apkReady) {
+            launchInstaller();
+        }
+    }
+
+    private boolean canInstall() {
+        return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+    }
+
+    private void openInBrowser(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            // no browser available
+        }
+    }
+
+    /** Downloads the new APK, then opens Android's install screen. Any failure falls back to the browser. */
+    private void startUpdate(String url) {
+        if (url == null || !url.toLowerCase(Locale.ROOT).startsWith(UPDATE_PREFIX)) {
+            return;
+        }
+        try {
+            if (!canInstall()) {
+                pendingUpdateUrl = url;
+                Toast.makeText(this, "Allow BasketZ to install updates, then come back.", Toast.LENGTH_LONG).show();
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                return;
+            }
+            File dir = getExternalFilesDir(null);
+            if (dir == null) {
+                openInBrowser(url);
+                return;
+            }
+            updateFile = new File(dir, "update.apk");
+            if (updateFile.exists()) {
+                updateFile.delete();
+            }
+            apkReady = false;
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+            req.setDestinationUri(Uri.fromFile(updateFile));
+            req.setTitle("BasketZ update");
+            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            downloadId = dm.enqueue(req);
+            registerDownloadReceiver();
+            Toast.makeText(this, "Downloading the update...", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            openInBrowser(url);
+        }
+    }
+
+    private void registerDownloadReceiver() {
+        if (receiverRegistered) {
+            return;
+        }
+        BroadcastReceiver r = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (id != downloadId) {
+                    return;
+                }
+                boolean ok = false;
+                try {
+                    DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                    Cursor c = dm.query(new DownloadManager.Query().setFilterById(id));
+                    if (c != null) {
+                        if (c.moveToFirst()) {
+                            ok = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL;
+                        }
+                        c.close();
+                    }
+                } catch (Exception e) {
+                    ok = false;
+                }
+                if (!ok) {
+                    Toast.makeText(MainActivity.this, "The update download failed. Try again.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                apkReady = true;
+                if (resumed) {
+                    launchInstaller();
+                }
+            }
+        };
+        IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(r, f, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(r, f);
+        }
+        receiverRegistered = true;
+    }
+
+    private void launchInstaller() {
+        if (updateFile == null || !updateFile.exists()) {
+            apkReady = false;
+            return;
+        }
+        apkReady = false;
+        try {
+            Uri apk = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", updateFile);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(apk, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not open the installer.", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override

@@ -1327,6 +1327,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       return '<div class="mrow"><span>' + esc(s.name) + '</span><button class="small danger" data-act="rm-store" data-id="' + s.id + '">Remove</button></div>';
     }).join("") : '<p class="none">No stores yet.</p>') + '</div></section>';
     h += '<section class="card"><h2>Data</h2><p class="note">' + (backupOn ? "Your prices are saved on this phone and backed up to your account." : "Your prices are saved inside this app on your phone. Clearing the app's storage erases them.") + '</p><div><button class="danger" data-act="clear">Clear all prices</button></div>' + (S.budget ? '<p class="note" style="margin-top:12px">BudgetZ budget: ' + money(S.budget.total) + '</p><div><button class="danger" data-act="clearbudget">Remove BudgetZ budget</button></div>' : "") + '</section>';
+    h += updateCardHtml();
     $("#v-manage").innerHTML = h;
   }
   var armed = null;
@@ -1537,6 +1538,60 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     }
   });
 
+  /* ---------- app updates (installed app only) ---------- */
+  /* Each build is published as a GitHub release. The app compares its own version with the newest release,
+     downloads the APK and hands it to Android's installer, which asks you to confirm. */
+  var UPD = { repo: "branden-ellwood/basketz", state: "idle", info: null, busy: false };
+  var appVer = (function () {
+    try {
+      if (window.BasketBridge && window.BasketBridge.appVersion) {
+        var v = String(window.BasketBridge.appVersion()).split("|");
+        if (v[0] && parseInt(v[0], 10) > 0) return { code: parseInt(v[0], 10), name: v[1] || "" };
+      }
+    } catch (e) {}
+    return null;
+  })();
+  function updateCardHtml() {
+    if (!appVer) return "";
+    var h = '<section class="card"><h2>App updates</h2><p class="note">You have version ' + esc(appVer.name) + '.</p>';
+    if (UPD.state === "checking") h += '<p class="note">Checking for updates...</p>';
+    else if (UPD.state === "current") h += '<p class="note">You are on the newest version.</p>';
+    else if (UPD.state === "error") h += '<p class="hint">Could not check. Make sure you are online and try again.</p>';
+    else if (UPD.state === "new" && UPD.info) {
+      h += '<div class="verdict"><b>' + esc(UPD.info.name || "A new version") + ' is available.</b>' + (UPD.info.notes ? '<br>' + esc(UPD.info.notes) : "") + '</div>' +
+        '<p class="note">Your prices stay on your phone. Android will ask you to confirm the install.</p>';
+    } else if (UPD.state === "downloading") h += '<p class="note">Downloading. When it finishes, tap Install on the Android screen that opens. Keep BasketZ open until then.</p>';
+    h += '<div class="row two">' + (UPD.state === "new" ? '<button class="primary" type="button" data-upd="install">Download and install</button>' : "") +
+      '<button type="button" data-upd="check"' + (UPD.state === "checking" ? " disabled" : "") + '>Check for updates</button></div></section>';
+    return h;
+  }
+  function checkUpdate(manual) {
+    if (!appVer || UPD.busy) return;
+    UPD.busy = true;
+    if (manual) { UPD.state = "checking"; if (tab === "manage") renderManage(); }
+    fetch("https://api.github.com/repos/" + UPD.repo + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+      .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
+      .then(function (j) {
+        var m = /^build-(\d+)$/.exec(j.tag_name || ""), asset = (j.assets || []).filter(function (a) { return /\.apk$/i.test(a.name || ""); })[0];
+        if (!m || !asset || !/^https:\/\/github\.com\//i.test(asset.browser_download_url || "")) throw new Error("shape");
+        if (parseInt(m[1], 10) > appVer.code) {
+          UPD.state = "new";
+          UPD.info = { name: String(j.name || "").slice(0, 40), notes: String(j.body || "").split("\n")[0].slice(0, 160), url: asset.browser_download_url };
+          if (!manual) toast("A new version of BasketZ is available. See Manage.");
+        } else UPD.state = manual ? "current" : "idle";
+      })
+      .catch(function () { UPD.state = manual ? "error" : "idle"; })
+      .then(function () { UPD.busy = false; if (tab === "manage") renderManage(); });
+  }
+  $("#v-manage").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-upd]"); if (!b) return;
+    if (b.dataset.upd === "check") checkUpdate(true);
+    else if (b.dataset.upd === "install" && UPD.info) {
+      try { window.BasketBridge.installUpdate(UPD.info.url); UPD.state = "downloading"; } catch (err) { toast("Could not start the update."); }
+      renderManage();
+    }
+  });
+
   /* ---------- tabs ---------- */
   function show(t) {
     if (tab === "prices" && t !== "prices") pruneEmpty();
@@ -1562,5 +1617,6 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   }
   renderAll();
   startSync();
+  if (appVer) setTimeout(function () { checkUpdate(false); }, 4000);
 })();
 </script>
