@@ -219,6 +219,11 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bnd-total { font: 600 20px var(--font-display); }
 .bnd-sub { font-size: 13px; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
 .bnd-sub b { color: var(--ink); font-weight: 600; }
+#v-prices .grid { grid-template-columns: repeat(var(--cols, 3), minmax(78px, 1fr)); overflow-x: auto; gap: 6px; padding-bottom: 2px; }
+#v-prices .grid::-webkit-scrollbar { height: 4px; }
+.items .where { color: var(--muted); font-size: 12px; display: block; text-align: right; font-family: var(--font-body); }
+.items small.miss { color: var(--warn); }
+#quickAdd { margin-top: -2px; }
 @media (prefers-reduced-motion: reduce) { .meter > i { transition: none; } }
 </style>
 
@@ -232,6 +237,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   <div class="strip" id="strip" aria-live="polite"></div>
   <div class="list" id="searchRow">
     <div class="row"><input type="text" id="q" placeholder="Search items" autocomplete="off" enterkeyhint="search" aria-label="Search items"></div>
+    <form class="row" id="quickAdd"><input type="text" id="quickProd" placeholder="Add an item, e.g. Bread" autocomplete="off" maxlength="60" aria-label="Add a new item"><button class="primary" type="submit">Add</button></form>
     <details class="tip"><summary>How sizes and quantities work</summary>
       <p>Type a size under a price, like 2kg, 500g, 750ml, 2L or 6x330ml, to see the price per kg or litre. Tap + size to add another pack size at the same store. A bare number such as 6 counts pieces.</p>
       <p>Use the − and + buttons beside an item to set how many you plan to buy. Quantities count packs and flow into the totals.</p>
@@ -464,9 +470,9 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         h += '<div class="chip"><span>' + esc(s.name) + '</span><b>' + money(round2(sum)) + '</b><em>' + n + ' priced</em></div>';
       });
     } else {
-      var c = compute(), tot = 0, cnt = 0, per = {};
-      c.rows.forEach(function (r) {
-        if (S.bought[r.p.id]) { var w = r.winners[0], amt = w.price * r.p.qty; tot += amt; cnt++; per[w.s.id] = (per[w.s.id] || 0) + amt; }
+      var tot = 0, cnt = 0, per = {};
+      fullList().forEach(function (f) {
+        if (S.bought[f.p.id] && f.w) { var amt = f.w.price * f.p.qty; tot += amt; cnt++; per[f.w.s.id] = (per[f.w.s.id] || 0) + amt; }
       });
       h += '<div class="chip main"><span>Basket total</span><b>' + money(round2(tot)) + '</b><em>' + cnt + ' item' + (cnt === 1 ? "" : "s") + ' ticked</em></div>';
       S.stores.forEach(function (s) {
@@ -530,6 +536,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       return;
     }
     var main = S.products.filter(function (p) { return !p.addon; }), add = S.products.filter(function (p) { return p.addon; });
+    el.style.setProperty("--cols", String(Math.max(1, S.stores.length)));
     var h = "";
     if (main.length) h += '<div class="group-title">Shopping list</div>' + main.map(cardHtml).join("");
     if (add.length) h += '<div class="group-title">Add-ons</div>' + add.map(cardHtml).join("");
@@ -614,6 +621,19 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     if (i > -1 && all[i + 1]) all[i + 1].focus(); else e.target.blur();
   });
 
+  $("#quickAdd").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var n = $("#quickProd").value.trim().slice(0, 60); if (!n) return;
+    query = ""; $("#q").value = "";
+    var have = findProdByName(n), id;
+    if (have) { id = have.id; toast(have.name + " is already on your list."); }
+    else { id = uid(); S.products.unshift({ id: id, name: n, addon: false, qty: 1 }); save(); renderAll(); }
+    $("#quickProd").value = "";
+    applyFilter();
+    var card = $('#v-prices .card[data-pid="' + id + '"]');
+    if (card) { var i = card.querySelector('input[data-f="price"]'); card.scrollIntoView({ block: "center" }); if (i) i.focus(); }
+  });
+
   /* ---------- results ---------- */
   function compute() {
     var rows = [], need = [], complete = [], like = [], mixed = [];
@@ -642,6 +662,38 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     return { rows: rows, need: need, complete: complete, like: like, mixed: mixed, totals: totals, best: best, ties: ties, split: round2(split) };
   }
   var lastText = "";
+  /* Every item on the list with the cheapest place that has it, including items only some stores stock. */
+  function fullList() {
+    return S.products.map(function (p) {
+      var r = rankProduct(p), seen = {};
+      r.L.forEach(function (x) { seen[x.s.id] = true; });
+      return { p: p, r: r, w: r.L.length ? r.winners[0] : null, seen: seen };
+    });
+  }
+  function fullRowHtml(f) {
+    var p = f.p, on = S.bought[p.id], lack = S.stores.filter(function (s) { return !f.seen[s.id]; }).map(function (s) { return s.name; });
+    var meta = "", right;
+    if (!f.w) right = '<span class="price"><span class="where">no price yet</span></span>';
+    else {
+      var z = f.w.z && f.w.z.ok ? f.w.z.label + " · " : "";
+      meta = '<small>' + esc(z) + (lack.length === S.stores.length - 1 && S.stores.length > 1 ? "only priced at " + esc(f.w.s.name) : "") + '</small>';
+      right = '<span class="price">' + money(round2(f.w.price * p.qty)) + '<span class="where">' + esc(f.w.s.name) + '</span></span>';
+    }
+    if (f.w && lack.length && lack.length !== S.stores.length - 1) meta = '<small>' + esc(f.w.z && f.w.z.ok ? f.w.z.label + " · " : "") + '<span class="miss">no price at ' + esc(lack.join(", ")) + '</span></small>';
+    if (!f.w) meta = '<small class="miss">not priced at any store</small>';
+    return '<li' + (on ? ' class="got"' : '') + '><label class="tick"><input type="checkbox" data-bought="' + p.id + '"' + (on ? " checked" : "") + ' aria-label="In my basket: ' + esc(p.name) + '"><span class="nm">' + esc(p.name) + (p.qty > 1 ? " ×" + p.qty : "") + meta + '</span></label>' + right + '</li>';
+  }
+  function fullListHtml() {
+    if (!S.products.length) return "";
+    var L = fullList(), priced = L.filter(function (f) { return f.w; }), tot = 0;
+    priced.forEach(function (f) { tot += f.w.price * f.p.qty; });
+    var main = L.filter(function (f) { return !f.p.addon; }), add = L.filter(function (f) { return f.p.addon; });
+    var h = '<section class="card"><div class="store-head"><h2>Whole shopping list</h2><span class="count">' + priced.length + ' of ' + L.length + ' priced</span></div>' +
+      '<p class="note">Every item, with the cheapest store that has a price for it. Items some stores do not stock are still here.</p>';
+    if (main.length) h += '<ul class="items">' + main.map(fullRowHtml).join("") + '</ul>';
+    if (add.length) h += '<div class="group-title">Add-ons</div><ul class="items">' + add.map(fullRowHtml).join("") + '</ul>';
+    return h + '<p class="note">Cheapest total for the ' + priced.length + ' priced item' + (priced.length === 1 ? "" : "s") + ', counting quantities: <b style="color:var(--ink)">' + money(round2(tot)) + '</b>.</p></section>';
+  }
   /* Compare the cheapest basket with the grocery budget sent from BudgetZ. */
   function budgetNote(c) {
     if (!S.budget) return "";
@@ -676,7 +728,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     var c = compute();
     if (!c.rows.length) {
       el.innerHTML = '<div class="empty"><b>No comparisons yet.</b> Enter two or more prices for any item, at different stores or in different pack sizes, and the groups by store will appear here.</div>';
-      lastText = ""; return;
+      lastText = ""; el.innerHTML += fullListHtml(); return;
     }
     var h = "";
     if (c.best !== null) {
@@ -706,6 +758,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       h += '</section>';
     });
     lastText = text.join("\n\n");
+    h += fullListHtml();
     var perUnit = c.mixed.filter(function (r) { return r.unit; });
     if (perUnit.length) {
       h += '<section class="card"><h3>Compared per unit</h3><p class="note">Packs differ in size between stores, so these are ranked by price per kg or litre and left out of the totals above:</p><p class="note" style="color:var(--ink)">' + perUnit.map(function (r) { return esc(r.p.name); }).join(", ") + '</p></section>';
@@ -1267,12 +1320,12 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* ---------- manage tab ---------- */
   function renderManage() {
-    var h = '<section class="card"><h2>Stores</h2><div>' + (S.stores.length ? S.stores.map(function (s) {
-      return '<div class="mrow"><span>' + esc(s.name) + '</span><button class="small danger" data-act="rm-store" data-id="' + s.id + '">Remove</button></div>';
-    }).join("") : '<p class="none">No stores yet.</p>') + '</div><form class="row" id="fStore"><input type="text" id="newStore" placeholder="New store, e.g. Shoprite" autocomplete="off" aria-label="New store name"><button class="primary" type="submit">Add</button></form></section>';
-    h += '<section class="card"><h2>Items</h2><div>' + (S.products.length ? S.products.map(function (p) {
+    var h = '<section class="card"><h2>Items</h2><form id="fProd" style="display:flex;flex-direction:column;gap:8px"><div class="row"><input type="text" id="newProd" placeholder="New item, e.g. Bread" autocomplete="off" aria-label="New item name"><button class="primary" type="submit">Add</button></div><label class="chk"><input type="checkbox" id="newAddon"> Put in Add-ons</label></form><div>' + (S.products.length ? S.products.map(function (p) {
       return '<div class="mrow"><span>' + esc(p.name) + (p.addon ? '<em class="badge" style="font-style:normal">Add-on</em>' : "") + '</span><button class="small danger" data-act="rm-prod" data-id="' + p.id + '">Remove</button></div>';
-    }).join("") : '<p class="none">No items yet.</p>') + '</div><form id="fProd" style="display:flex;flex-direction:column;gap:8px"><div class="row"><input type="text" id="newProd" placeholder="New item, e.g. Bread" autocomplete="off" aria-label="New item name"><button class="primary" type="submit">Add</button></div><label class="chk"><input type="checkbox" id="newAddon"> Put in Add-ons</label></form></section>';
+    }).join("") : '<p class="none">No items yet.</p>') + '</div></section>';
+    h += '<section class="card"><h2>Stores</h2><form class="row" id="fStore"><input type="text" id="newStore" placeholder="New store, e.g. Shoprite" autocomplete="off" aria-label="New store name"><button class="primary" type="submit">Add</button></form><div>' + (S.stores.length ? S.stores.map(function (s) {
+      return '<div class="mrow"><span>' + esc(s.name) + '</span><button class="small danger" data-act="rm-store" data-id="' + s.id + '">Remove</button></div>';
+    }).join("") : '<p class="none">No stores yet.</p>') + '</div></section>';
     h += '<section class="card"><h2>Data</h2><p class="note">' + (backupOn ? "Your prices are saved on this phone and backed up to your account." : "Your prices are saved inside this app on your phone. Clearing the app's storage erases them.") + '</p><div><button class="danger" data-act="clear">Clear all prices</button></div>' + (S.budget ? '<p class="note" style="margin-top:12px">BudgetZ budget: ' + money(S.budget.total) + '</p><div><button class="danger" data-act="clearbudget">Remove BudgetZ budget</button></div>' : "") + '</section>';
     $("#v-manage").innerHTML = h;
   }
