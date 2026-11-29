@@ -11,6 +11,14 @@ Compare grocery prices across stores, by pack size and quantity, and share store
 
 Or build it in Android Studio: open this folder, let it sync, then Build > Build APK(s).
 
+## Updating
+
+- Open the **Items and stores** tab, then **About and updates**, then **Check for updates**. Most updates change only the app page: they download, are checked against a fingerprint, and apply on the next load with no installer. Your prices are left alone and a backup is kept first.
+- If an update needs a new APK (the Android part changed), the app downloads it and opens Android's installer. Android asks once to allow installs from BasketZ.
+- Once changes reach `main`, each version is published as its own release (v1.4, v1.5 ...) with `BasketZ.apk`, `index.html`, `version.json` and the changelog. **Use built-in version** returns to the page inside your installed APK.
+- To publish an update: edit `app/src/main/assets/index.html`, raise `versionName` and `versionCode` in `app/build.gradle`, add a section to `CHANGELOG.md`, and push to main. If the Android code or permissions changed, set `min-apk-code.txt` to the new `versionCode`.
+- Updates are checked against a SHA-256 fingerprint published in the same release. That catches damaged downloads but not a compromised GitHub account, so protect your GitHub login with two-step verification.
+
 ## Notes
 
 - The app lives in `app/src/main/assets/index.html`. Prices are saved inside the app on the phone.
