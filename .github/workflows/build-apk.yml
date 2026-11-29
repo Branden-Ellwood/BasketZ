@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,3 +30,35 @@ jobs:
         with:
           name: basket-compare-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Publishes each version as its own release (v1.2, v1.3 ...) with the APK, the app page and a version.json
+      # that the app reads to offer in-app updates. Bump versionName and versionCode in app/build.gradle and add
+      # a section to CHANGELOG.md for every change you want phones to receive.
+      - name: Publish versioned release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAME=$(grep -oP 'versionName "\K[^"]+' app/build.gradle)
+          CODE=$(grep -oP 'versionCode \K[0-9]+' app/build.gradle)
+          MINAPK=$(tr -dc '0-9' < min-apk-code.txt)
+          TAG="v$NAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            OLD=$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)
+            if [ "$OLD" != "${{ github.sha }}" ]; then
+              echo "::warning::$TAG is already released from another commit. Raise versionName and versionCode to publish a new version."
+              exit 0
+            fi
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk BasketZ.apk
+          cp app/src/main/assets/index.html index.html
+          NOTES=$(awk -v v="## $NAME" '$0==v{f=1;next} /^## /{f=0} f&&/^- /{sub(/^- /,"");print}' CHANGELOG.md | jq -R . | jq -s .)
+          jq -n --arg name "$NAME" --argjson code "$CODE" --argjson minApk "$MINAPK" \
+            --arg web "$(sha256sum index.html | cut -d' ' -f1)" --arg apk "$(sha256sum BasketZ.apk | cut -d' ' -f1)" \
+            --argjson notes "$NOTES" \
+            '{name:$name,code:$code,minApk:$minApk,webSha256:$web,apkSha256:$apk,notes:$notes}' > version.json
+          BODY=$(jq -r '"What is new in '"$NAME"':\n" + (.notes | map("- " + .) | join("\n"))' version.json)
+          gh release create "$TAG" BasketZ.apk index.html version.json --title "BasketZ $NAME" --notes "$BODY" --target "${{ github.sha }}" --latest
+          # The old single "latest" release is replaced by the versioned ones.
+          gh release delete latest --yes --cleanup-tag || true

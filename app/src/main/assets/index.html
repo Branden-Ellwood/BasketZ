@@ -1257,8 +1257,71 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       return '<div class="mrow"><span>' + esc(p.name) + (p.addon ? '<em class="badge" style="font-style:normal">Add-on</em>' : "") + '</span><button class="small danger" data-act="rm-prod" data-id="' + p.id + '">Remove</button></div>';
     }).join("") : '<p class="none">No items yet.</p>') + '</div><form id="fProd" style="display:flex;flex-direction:column;gap:8px"><div class="row"><input type="text" id="newProd" placeholder="New item, e.g. Bread" autocomplete="off" aria-label="New item name"><button class="primary" type="submit">Add</button></div><label class="chk"><input type="checkbox" id="newAddon"> Put in Add-ons</label></form></section>';
     h += '<section class="card"><h2>Data</h2><p class="note">' + (backupOn ? "Your prices are saved on this phone and backed up to your account." : "Your prices are saved inside this app on your phone. Clearing the app's storage erases them.") + '</p><div><button class="danger" data-act="clear">Clear all prices</button></div>' + (S.budget ? '<p class="note" style="margin-top:12px">BudgetZ budget: ' + money(S.budget.total) + '</p><div><button class="danger" data-act="clearbudget">Remove BudgetZ budget</button></div>' : "") + '</section>';
+    h += '<section class="card"><h2>About and updates</h2>' + aboutHtml() + '</section>';
     $("#v-manage").innerHTML = h;
   }
+  /* ---------- app version and updates ---------- */
+  var BZ_VERSION = "1.4";
+  var upd = { st: "idle", info: null, msg: "", silent: false }, appInfo = null;
+  var HAS_UPD = !!(window.BasketBridge && window.BasketBridge.checkUpdate);
+  function getAppInfo() {
+    if (!appInfo) { try { appInfo = JSON.parse(window.BasketBridge.appInfo()); } catch (e) { appInfo = {}; } }
+    return appInfo;
+  }
+  function hasPreBackup() { try { return !!localStorage.getItem("basketz.prebackup"); } catch (e) { return false; } }
+  function aboutHtml() {
+    if (!window.BasketBridge) return '<p class="note">BasketZ web version ' + esc(BZ_VERSION) + '. The Android app can update itself from inside the app.</p>';
+    if (!HAS_UPD) return '<p class="note">BasketZ ' + esc(BZ_VERSION) + '. This older app cannot update itself. Install the newest APK once and updates will arrive inside the app from then on.</p>';
+    var inf = getAppInfo(), h = '<p style="margin:0"><b>BasketZ ' + esc(inf.content || BZ_VERSION) + '</b><br><span class="note">App ' + esc(inf.app || "?") + (inf.downloaded ? " · showing an update downloaded after install" : "") + '</span></p>';
+    if (upd.st === "checking") h += '<p class="note">Checking…</p>';
+    else if (upd.st === "busy") h += '<p class="note">Downloading and checking the update…</p>';
+    else if (upd.st === "none") h += '<p class="note">You have the newest version.</p>';
+    else if (upd.st === "error") h += '<p class="hint" role="alert">' + esc(upd.msg) + '</p>';
+    else if (upd.st === "apk-opened") h += '<p class="note">The installer is open. Tap Install to finish.</p>';
+    else if (upd.st === "permission") h += '<p class="note">Allow BasketZ to install apps in the screen that just opened, come back here, then tap Update again.</p>';
+    else if (upd.st === "ready" && upd.info) {
+      var n = upd.info.notes || [];
+      h += '<p style="margin:0"><b>Version ' + esc(upd.info.latest) + ' is available</b></p>' + (n.length ? '<ul style="margin:0 0 0 18px;padding:0">' + n.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
+        '<p class="note">' + (upd.info.kind === "apk" ? "This one changes the Android part, so Android will ask you to tap Install." : "Applies right away. No installer needed.") + " A backup of your prices is kept first.</p>";
+    }
+    h += '<div class="row">' + (upd.st === "ready" ? '<button class="primary" type="button" data-upd="apply">Update to ' + esc(upd.info.latest) + "</button>" : '<button class="primary" type="button" data-upd="check"' + (upd.st === "checking" || upd.st === "busy" ? " disabled" : "") + ">Check for updates</button>") +
+      (inf.downloaded ? '<button type="button" data-upd="bundled">Use built-in version</button>' : "") +
+      (hasPreBackup() ? '<button type="button" data-upd="prebackup">Share pre-update backup</button>' : "") + "</div>";
+    return h;
+  }
+  function checkUpdate(silent) {
+    if (!HAS_UPD) return;
+    upd = { st: "checking", info: null, msg: "", silent: !!silent };
+    try { localStorage.setItem("basketz.lastcheck", String(Date.now())); } catch (e) {}
+    if (!silent && tab === "manage") renderManage();
+    window.BasketBridge.checkUpdate();
+  }
+  window.bzUpdate = function (txt) {
+    var o; try { o = JSON.parse(txt); } catch (e) { return; }
+    var silent = upd.silent; appInfo = null;
+    if (!o.ok) upd = silent ? { st: "idle", info: null, msg: "", silent: false } : { st: "error", info: null, msg: o.error || "The update failed", silent: false };
+    else if (o.done) {
+      if (o.done === "content") { toast("Updated to " + (o.content || "the newest version")); setTimeout(function () { window.BasketBridge.reloadPage(); }, 700); return; }
+      upd = { st: o.done === "apk" ? "apk-opened" : o.done === "permission" ? "permission" : "none", info: null, msg: "", silent: false };
+    } else if (o.kind === "none") upd = { st: silent ? "idle" : "none", info: null, msg: "", silent: false };
+    else { upd = { st: "ready", info: o, msg: "", silent: false }; if (silent) toast("Update " + o.latest + " is ready under Items and stores"); }
+    if (tab === "manage") renderManage();
+  };
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-upd]"); if (!b) return;
+    var a = b.dataset.upd;
+    if (a === "check") checkUpdate(false);
+    if (a === "apply") {
+      try { localStorage.setItem("basketz.prebackup", JSON.stringify({ t: Date.now(), from: BZ_VERSION, data: localStorage.getItem(KEY) })); } catch (er) {}
+      upd.st = "busy"; renderManage(); window.BasketBridge.applyUpdate();
+    }
+    if (a === "bundled") {
+      if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Tap again to go back (prices are kept)"; return; }
+      appInfo = null; window.BasketBridge.useBundled();
+    }
+    if (a === "prebackup") { try { doShare(JSON.parse(localStorage.getItem("basketz.prebackup")).data || ""); } catch (er) { toast("No backup found"); } }
+  });
+
   var armed = null;
   $("#v-manage").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-act]"); if (!b) return;
@@ -1316,5 +1379,6 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
   renderAll();
   startSync();
+  if (HAS_UPD) { try { var lc = +localStorage.getItem("basketz.lastcheck") || 0; if (Date.now() - lc > 864e5) setTimeout(function () { checkUpdate(true); }, 2500); } catch (e) {} }
 })();
 </script>
