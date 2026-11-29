@@ -20,3 +20,7 @@ Or build it in Android Studio: open this folder, let it sync, then Build > Build
 ## Live sync
 
 The Share tab can create a price circle: a secret code you give to friends. Everyone with the code sees each other's price updates within seconds. Data lives in a small Supabase project (`supabase/migrations`); the tables are locked and reached only through four functions. Notes: free Supabase projects pause after about a week of no use, deleted prices are not synced, and anyone with the code can add prices, so share it only with people you trust.
+
+## Bundles
+
+The Bundles tab compares a multi-buy deal (items for one price at one store) with buying the same items one by one at that store, and with the cheapest store for each item. Bundles stay on your phone and are not part of live sync or price messages.

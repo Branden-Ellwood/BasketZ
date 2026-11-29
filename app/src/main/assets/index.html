@@ -206,6 +206,19 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   .row { flex-wrap: wrap; }
   .store-head { flex-direction: column; align-items: flex-start; }
 }
+select { width: 100%; font: 16px var(--font-body); padding: 10px 8px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); min-width: 0; }
+select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.brow { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; padding: 8px 0; border-top: 1px dashed var(--line); }
+.brow .sel { grid-column: 1 / -1; }
+.brow .inp.sz { min-width: 0; }
+.verdict { border-radius: 10px; padding: 10px 12px; font-size: 14px; background: var(--tint); color: var(--ink); }
+.verdict b { font-weight: 700; }
+.verdict.warn { background: var(--warn-tint); }
+.verdict.even { background: var(--bg); border: 1px solid var(--line); }
+.bnd-items { margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
+.bnd-total { font: 600 20px var(--font-display); }
+.bnd-sub { font-size: 13px; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+.bnd-sub b { color: var(--ink); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .meter > i { transition: none; } }
 </style>
 
@@ -255,6 +268,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     </section>
   </main>
 
+  <main id="v-bundles" class="list" hidden></main>
   <main id="v-manage" class="list" hidden></main>
 </div>
 
@@ -262,6 +276,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   <button role="tab" data-tab="prices" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Prices</button>
   <button role="tab" data-tab="results" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Results</button>
   <button role="tab" data-tab="share" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/></svg>Share</button>
+  <button role="tab" data-tab="bundles" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 8h16v4H4zM6 12v8h12v-8M12 8v12M12 8c-2-3-5-3-5-1s3 1 5 1zM12 8c2-3 5-3 5-1s-3 1-5 1z"/></svg>Bundles</button>
   <button role="tab" data-tab="manage" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Manage</button>
 </div></nav>
 <div id="toast" role="status" hidden></div>
@@ -287,7 +302,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var p = [];
     MAIN.forEach(function (n) { p.push({ id: uid(), name: n, addon: false, qty: 1 }); });
     ADD.forEach(function (n) { p.push({ id: uid(), name: n, addon: true, qty: 1 }); });
-    return { v: 2, t: 0, stores: ["Choppies", "Sefalana", "Spar"].map(function (n) { return { id: uid(), name: n }; }), products: p, offers: {}, bought: {}, me: "", sync: null, budget: null };
+    return { v: 2, t: 0, stores: ["Choppies", "Sefalana", "Spar"].map(function (n) { return { id: uid(), name: n }; }), products: p, offers: {}, bought: {}, bundles: [], me: "", sync: null, budget: null };
   }
   /* Older saves kept one price per store in S.prices. Version 2 keeps a list of offers (price + pack size) per store. */
   function normalize(st) {
@@ -298,6 +313,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var bg = st.budget;
     st.budget = bg && typeof bg === "object" && bg.items && typeof bg.items === "object" && isFinite(bg.total) ? bg : null;
     st.me = typeof st.me === "string" ? st.me : "";
+    st.bundles = Array.isArray(st.bundles) ? st.bundles : [];
     if (st.prices) {
       Object.keys(st.prices).forEach(function (pid) {
         var row = st.prices[pid] || {};
@@ -437,7 +453,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
   function renderStrip() {
     var el = $("#strip");
-    if (tab === "manage" || tab === "share" || !S.stores.length) { el.hidden = true; return; }
+    if (tab === "manage" || tab === "share" || tab === "bundles" || !S.stores.length) { el.hidden = true; return; }
     el.hidden = false;
     var h = "";
     if (tab === "prices") {
@@ -697,6 +713,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     if (c.need.length) {
       h += '<section class="card"><h3>Needs more prices</h3><p class="note">These items have fewer than two prices, so they cannot be compared yet.</p><p class="note" style="color:var(--ink)">' + c.need.map(function (n) { return esc(n.p.name); }).join(", ") + '</p></section>';
     }
+    h += bundleSummaryHtml();
     el.innerHTML = h;
   }
   $("#v-results").addEventListener("click", function (e) {
@@ -1274,9 +1291,10 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       S.stores = S.stores.filter(function (s) { return s.id !== id; });
       Object.keys(S.offers).forEach(function (k) { delete S.offers[k][id]; });
       delete shareSel[id];
+      S.bundles = (S.bundles || []).filter(function (b) { return b.store !== id; });
     }
-    if (act === "rm-prod") { S.products = S.products.filter(function (p) { return p.id !== id; }); delete S.offers[id]; delete S.bought[id]; }
-    if (act === "clear") { S.offers = {}; S.bought = {}; }
+    if (act === "rm-prod") { S.products = S.products.filter(function (p) { return p.id !== id; }); delete S.offers[id]; delete S.bought[id]; dropProductFromBundles(id); }
+    if (act === "clear") { S.offers = {}; S.bought = {}; S.bundles = []; bd = null; }
     if (act === "clearbudget") S.budget = null;
     save(); renderAll();
   });
@@ -1293,15 +1311,189 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var f = $(e.target.id === "fStore" ? "#newStore" : "#newProd"); if (f) f.focus();
   });
 
+
+  /* ---------- bundles ---------- */
+  /* A bundle is a multi-buy deal at one store: a set of items for one price. It is compared with buying the same items one by one,
+     at the same store and at whichever store is cheapest for each item. */
+  var bd = null, barmed = null;
+  function dropProductFromBundles(pid) {
+    S.bundles = (S.bundles || []).map(function (b) {
+      b.items = b.items.filter(function (it) { return it.pid !== pid; }); return b;
+    }).filter(function (b) { return b.items.length; });
+  }
+  function storeName(id) { var s = S.stores.filter(function (x) { return x.id === id; })[0]; return s ? s.name : ""; }
+  /* Cheapest one-item price at a store. With a size, other pack sizes of the same kind are scaled by weight/volume. */
+  function itemCost(it, sid) {
+    var offs = offersOf(it.pid, sid).filter(function (o) { return typeof o.price === "number"; });
+    if (!offs.length) return null;
+    var best = null, z = it.size ? parseSize(it.size) : null;
+    offs.forEach(function (o) {
+      var c = null;
+      if (!it.size) c = o.price;
+      else if (z && z.ok) { var oz = o.size ? parseSize(o.size) : null; if (oz && oz.ok && oz.fam === z.fam) c = o.price / oz.base * z.base; }
+      else if (sizeKey(o.size) === sizeKey(it.size)) c = o.price;
+      if (c !== null && (best === null || c < best)) best = c;
+    });
+    return best === null ? null : round2(best);
+  }
+  function itemLabel(it) {
+    var p = prodById(it.pid), z = it.size ? parseSize(it.size) : null;
+    return (it.n > 1 ? it.n + " × " : "") + (p ? p.name : "?") + (it.size ? " (" + (z && z.ok ? z.label : it.size) + ")" : "");
+  }
+  function evalBundle(b) {
+    var same = { total: 0, missing: [] }, mix = { total: 0, parts: [], missing: [] };
+    b.items.forEach(function (it) {
+      var p = prodById(it.pid); if (!p) return;
+      var nm = p.name + (it.size ? " " + it.size : "");
+      var c = itemCost(it, b.store);
+      if (c === null) same.missing.push(nm); else same.total += c * it.n;
+      var bs = null, bc = null;
+      S.stores.forEach(function (s) {
+        var x = itemCost(it, s.id);
+        if (x !== null && (bc === null || x < bc || (x === bc && s.id === b.store))) { bc = x; bs = s; }
+      });
+      if (bc === null) mix.missing.push(nm); else { mix.total += bc * it.n; mix.parts.push({ it: it, p: p, s: bs, cost: round2(bc * it.n) }); }
+    });
+    same.total = round2(same.total); mix.total = round2(mix.total);
+    var r = { b: b, same: same, mix: mix, status: "incomplete", diff: 0 };
+    if (!mix.missing.length) { r.diff = round2(mix.total - b.price); r.status = r.diff > 0.004 ? "bundle" : r.diff < -0.004 ? "separate" : "even"; }
+    r.sameOk = !same.missing.length;
+    return r;
+  }
+  function mixText(r) {
+    var by = {}, order = [];
+    r.mix.parts.forEach(function (x) {
+      if (!by[x.s.id]) { by[x.s.id] = { s: x.s, names: [], sum: 0 }; order.push(x.s.id); }
+      by[x.s.id].names.push((x.it.n > 1 ? x.it.n + " × " : "") + x.p.name); by[x.s.id].sum += x.cost;
+    });
+    return order.map(function (id) { var g = by[id]; return esc(g.s.name) + ": " + esc(g.names.join(", ")) + " (" + money(round2(g.sum)) + ")"; }).join(" · ");
+  }
+  function verdictHtml(r) {
+    if (r.status === "incomplete") return '<div class="verdict even">Cannot compare yet. Enter prices for <b>' + esc(r.mix.missing.join(", ")) + '</b> at any store on the Prices tab.</div>';
+    if (r.status === "bundle") return '<div class="verdict"><b>Buy the bundle.</b> It saves <b>' + money(r.diff) + '</b> compared with the cheapest way to buy these items separately.</div>';
+    if (r.status === "separate") return '<div class="verdict warn"><b>Skip the bundle.</b> Buying the items separately costs <b>' + money(-r.diff) + '</b> less.</div>';
+    return '<div class="verdict even"><b>Same price.</b> The bundle costs the same as buying separately, so pick whichever is easier.</div>';
+  }
+  function evaluated() { return (S.bundles || []).map(evalBundle); }
+  function bundleCardHtml(r) {
+    var b = r.b, sn = storeName(b.store);
+    var h = '<article class="card" data-bid="' + b.id + '"><div class="chead"><div style="min-width:0"><h3>' + esc(b.name || "Bundle") + '<em class="badge" style="font-style:normal">' + esc(sn) + '</em></h3></div><span class="bnd-total">' + money(b.price) + '</span></div>';
+    h += '<ul class="bnd-items">' + b.items.map(function (it) { return "<li>" + esc(itemLabel(it)) + "</li>"; }).join("") + "</ul>";
+    h += '<p class="bnd-sub">One by one at ' + esc(sn) + ': ' + (r.sameOk ? "<b>" + money(r.same.total) + "</b>" + (r.same.total > b.price + 0.004 ? " (bundle saves " + money(round2(r.same.total - b.price)) + ")" : r.same.total < b.price - 0.004 ? " (bundle costs " + money(round2(b.price - r.same.total)) + " more)" : "") : "missing " + esc(r.same.missing.join(", "))) + '</p>';
+    if (!r.mix.missing.length) h += '<p class="bnd-sub">Cheapest mix of stores: <b>' + money(r.mix.total) + '</b><br>' + mixText(r) + '</p>';
+    h += verdictHtml(r);
+    h += '<div class="row two"><button class="small" data-bact="edit" data-id="' + b.id + '">Edit</button><button class="small danger" data-bact="rm" data-id="' + b.id + '">Remove</button></div></article>';
+    return h;
+  }
+  function bundleSummaryHtml() {
+    var rs = evaluated(); if (!rs.length) return "";
+    var wins = rs.filter(function (r) { return r.status === "bundle"; });
+    var h = '<section class="card"><h3>Bundles</h3>';
+    h += rs.map(function (r) {
+      var t = r.status === "bundle" ? "buy, saves " + money(r.diff) : r.status === "separate" ? "skip, " + money(-r.diff) + " cheaper apart" : r.status === "even" ? "same price" : "needs prices";
+      return '<div class="chg"><span>' + esc(r.b.name || "Bundle") + " at " + esc(storeName(r.b.store)) + '</span><span' + (r.status === "bundle" ? ' class="up"' : "") + '>' + esc(t) + '</span></div>';
+    }).join("");
+    return h + '<p class="note">' + wins.length + ' of ' + rs.length + ' bundle' + (rs.length === 1 ? " is" : "s are") + ' worth buying. Details are on the Bundles tab.</p></section>';
+  }
+  function newDraft() {
+    return { id: null, store: S.stores[0] ? S.stores[0].id : "", name: "", price: "", items: [{ pid: S.products[0] ? S.products[0].id : "", n: 1, size: "" }], err: "" };
+  }
+  function formHtml() {
+    var so = S.stores.map(function (s) { return '<option value="' + s.id + '"' + (s.id === bd.store ? " selected" : "") + ">" + esc(s.name) + "</option>"; }).join("");
+    var po = function (sel) { return S.products.map(function (p) { return '<option value="' + p.id + '"' + (p.id === sel ? " selected" : "") + ">" + esc(p.name) + "</option>"; }).join(""); };
+    var rows = bd.items.map(function (it, i) {
+      return '<div class="brow" data-i="' + i + '"><select class="sel" data-bf="pid" aria-label="Item ' + (i + 1) + '">' + po(it.pid) + '</select>' +
+        '<div style="display:flex;gap:8px;align-items:center"><div class="qty' + (it.n > 1 ? " multi" : "") + '" role="group" aria-label="How many in the bundle"><button type="button" data-bact="ndec" aria-label="Fewer">−</button><output>' + it.n + '</output><button type="button" data-bact="ninc" aria-label="More">+</button></div>' +
+        '<span class="inp sz" style="flex:1"><input type="text" data-bf="size" placeholder="size, e.g. 2kg" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(it.size) + '" aria-label="Pack size of item ' + (i + 1) + '"></span></div>' +
+        (bd.items.length > 1 ? '<button type="button" class="x" data-bact="rmitem" aria-label="Remove item ' + (i + 1) + '">×</button>' : "") + '</div>';
+    }).join("");
+    return '<section class="card" id="bForm"><h2>' + (bd.id ? "Edit bundle" : "New bundle") + '</h2>' +
+      '<label class="cell"><span class="lab">Store offering the bundle</span><select data-bf="store">' + so + '</select></label>' +
+      '<label class="cell"><span class="lab">Name (optional), e.g. 3 for 2 soaps</span><span class="inp txt"><input type="text" data-bf="name" maxlength="40" autocomplete="off" value="' + esc(bd.name) + '"></span></label>' +
+      '<label class="cell"><span class="lab">Bundle price for everything</span><span class="inp"><i>P</i><input type="text" inputmode="decimal" data-bf="price" autocomplete="off" value="' + esc(bd.price) + '"></span></label>' +
+      '<div class="lab">What is in the bundle (size is optional; leave it blank to use the cheapest pack you have entered)</div>' + rows +
+      '<button type="button" class="addsz" data-bact="additem">+ item</button>' +
+      '<p class="hint" id="bErr"' + (bd.err ? "" : " hidden") + '>' + esc(bd.err) + '</p>' +
+      '<div class="row two"><button class="primary" type="button" data-bact="save">Save bundle</button><button type="button" data-bact="cancel">Cancel</button></div></section>';
+  }
+  function renderBundles() {
+    var el = $("#v-bundles");
+    if (!S.stores.length || !S.products.length) { el.innerHTML = '<div class="empty"><b>Add a store and an item first.</b> Use Manage.</div>'; return; }
+    var rs = evaluated(), h = "";
+    if (!bd) h += '<section class="card"><h2>Bundles</h2><p class="note">Add a multi-buy deal, like 3 soaps for P40 at Choppies. It is compared with buying the same items one by one at that store, and with the cheapest store for each item, using the prices you entered.</p><button class="primary" type="button" data-bact="new">Add a bundle</button></section>';
+    else h += formHtml();
+    if (rs.length) {
+      var wins = rs.filter(function (r) { return r.status === "bundle"; });
+      h += '<div class="group-title">' + rs.length + ' bundle' + (rs.length === 1 ? "" : "s") + ' · ' + wins.length + ' worth buying</div>' + rs.map(bundleCardHtml).join("");
+    } else if (!bd) h += '<div class="empty">No bundles yet.</div>';
+    el.innerHTML = h;
+  }
+  $("#v-bundles").addEventListener("input", syncDraft);
+  $("#v-bundles").addEventListener("change", function (e) {
+    syncDraft(e);
+    if (e.target.dataset && e.target.dataset.bf === "store") { /* nothing else to redraw */ }
+  });
+  function syncDraft(e) {
+    if (!bd) return;
+    var t = e.target, f = t.dataset && t.dataset.bf; if (!f) return;
+    var row = t.closest(".brow"), it = row ? bd.items[parseInt(row.getAttribute("data-i"), 10)] : null;
+    if (f === "store") bd.store = t.value;
+    else if (f === "name") bd.name = t.value;
+    else if (f === "price") bd.price = t.value;
+    else if (it && f === "pid") it.pid = t.value;
+    else if (it && f === "size") it.size = t.value.trim().slice(0, 20);
+  }
+  $("#v-bundles").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-bact]"); if (!b) return;
+    var act = b.dataset.bact, row = b.closest(".brow"), it = row && bd ? bd.items[parseInt(row.getAttribute("data-i"), 10)] : null;
+    if (act === "new") { bd = newDraft(); renderBundles(); var f0 = $('#bForm input[data-bf="name"]'); if (f0) f0.focus(); return; }
+    if (act === "cancel") { bd = null; renderBundles(); return; }
+    if (act === "additem" && bd) { if (bd.items.length < 12) bd.items.push({ pid: S.products[0].id, n: 1, size: "" }); renderBundles(); return; }
+    if (act === "rmitem" && bd && it) { bd.items.splice(bd.items.indexOf(it), 1); renderBundles(); return; }
+    if ((act === "ninc" || act === "ndec") && it) {
+      it.n = Math.max(1, Math.min(99, it.n + (act === "ninc" ? 1 : -1)));
+      row.querySelector("output").textContent = it.n; row.querySelector(".qty").classList.toggle("multi", it.n > 1); return;
+    }
+    if (act === "edit") {
+      var src = S.bundles.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!src) return;
+      bd = { id: src.id, store: src.store, name: src.name || "", price: String(src.price), items: src.items.map(function (x) { return { pid: x.pid, n: x.n, size: x.size || "" }; }), err: "" };
+      renderBundles(); var fm = $("#bForm"); if (fm) fm.scrollIntoView(); return;
+    }
+    if (act === "rm") {
+      if (barmed !== b) {
+        if (barmed) { barmed.classList.remove("armed"); barmed.textContent = "Remove"; }
+        barmed = b; b.classList.add("armed"); b.textContent = "Tap again to confirm";
+        setTimeout(function () { if (barmed === b && document.body.contains(b)) { b.classList.remove("armed"); b.textContent = "Remove"; barmed = null; } }, 3000);
+        return;
+      }
+      barmed = null;
+      S.bundles = S.bundles.filter(function (x) { return x.id !== b.dataset.id; });
+      save({ quiet: true }); renderBundles(); return;
+    }
+    if (act === "save" && bd) {
+      var price = parseFloat(String(bd.price).replace(",", ".")), err = "";
+      if (!(price > 0) || price > 1000000) err = "Enter the bundle price.";
+      else if (!storeName(bd.store)) err = "Choose a store.";
+      else if (!bd.items.length || bd.items.some(function (x) { return !prodById(x.pid); })) err = "Choose the items in the bundle.";
+      else if (bd.items.some(function (x) { return x.size && !parseSize(x.size).ok; })) err = "A size was not understood. Try 2kg, 750ml, 6x330ml or 6.";
+      if (err) { bd.err = err; var he = $("#bErr"); he.textContent = err; he.hidden = false; return; }
+      var rec = { id: bd.id || uid(), store: bd.store, name: bd.name.trim().slice(0, 40), price: round2(price), items: bd.items.map(function (x) { return { pid: x.pid, n: x.n, size: x.size || "" }; }), t: Date.now() };
+      var at = -1; S.bundles.forEach(function (x, i) { if (x.id === rec.id) at = i; });
+      if (at > -1) S.bundles[at] = rec; else S.bundles.push(rec);
+      bd = null; save({ quiet: true }); renderBundles(); window.scrollTo(0, 0); toast("Bundle saved");
+    }
+  });
+
   /* ---------- tabs ---------- */
   function show(t) {
     if (tab === "prices" && t !== "prices") pruneEmpty();
     tab = t;
-    ["prices", "results", "share", "manage"].forEach(function (k) { $("#v-" + k).hidden = k !== t; });
+    ["prices", "results", "share", "bundles", "manage"].forEach(function (k) { $("#v-" + k).hidden = k !== t; });
     document.querySelectorAll("nav button").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"); });
     if (t === "prices") renderPrices();
     if (t === "results") renderResults();
     if (t === "share") { renderShareStores(); refreshShareText(); renderBzSrc(); renderSyncCard(); }
+    if (t === "bundles") renderBundles();
     if (t === "manage") renderManage();
     $("#searchRow").hidden = t !== "prices";
     applyFilter();
@@ -1312,6 +1504,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function renderAll() {
     renderPrices(); renderManage(); renderShareStores(); refreshShareText(); renderBzSrc(); renderSyncCard();
     if (tab === "results") renderResults();
+    if (tab === "bundles") renderBundles();
     updateHead();
   }
   renderAll();
