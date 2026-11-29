@@ -1,4 +1,4 @@
-package com.flexxy.basketcompare;
+package com.belcore.basketcompare;
 
 import android.app.Activity;
 import android.content.ClipData;

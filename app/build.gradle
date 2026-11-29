@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'com.flexxy.basketcompare'
+    namespace 'com.belcore.basketcompare'
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.flexxy.basketz"
+        applicationId "com.belcore.basketz"
         minSdk 24
         targetSdk 34
         versionCode 4
