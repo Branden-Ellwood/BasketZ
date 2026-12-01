@@ -62,3 +62,20 @@ jobs:
           gh release create "$TAG" BasketZ.apk index.html version.json --title "BasketZ $NAME" --notes "$BODY" --target "${{ github.sha }}" --latest
           # The old single "latest" release is replaced by the versioned ones.
           gh release delete latest --yes --cleanup-tag || true
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {contents: read, pages: write, id-token: write}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/make_site.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
