@@ -11,6 +11,16 @@ Compare grocery prices across stores, by pack size and quantity, and share store
 
 Or build it in Android Studio: open this folder, let it sync, then Build > Build APK(s).
 
+## iPhone and iPad
+
+There is no App Store version (that needs a paid Apple account). BasketZ runs as an installable web app instead:
+
+1. Once, in the repository on GitHub: **Settings > Pages > Source: GitHub Actions**. After the next push to `main` the site is at `https://branden-ellwood.github.io/BasketZ/`.
+2. On the iPhone, open that address in **Safari**, tap Share, then **Add to Home Screen**.
+3. Open BasketZ from the new icon. It works offline.
+
+The installed app keeps its own saved prices, separate from Safari, so install it before entering prices. Use Share > Send prices to move prices between phones. To update, open Items and stores, then About and updates, then Check for updates.
+
 ## Updating
 
 - Open the **Items and stores** tab, then **About and updates**, then **Check for updates**. Most updates change only the app page: they download, are checked against a fingerprint, and apply on the next load with no installer. Your prices are left alone and a backup is kept first.

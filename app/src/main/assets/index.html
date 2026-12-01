@@ -161,6 +161,8 @@ nav button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; st
 nav button[aria-selected="true"] { color: var(--accent); }
 html { -webkit-text-size-adjust: 100%; }
 button, input, textarea { touch-action: manipulation; }
+@supports (-webkit-touch-callout: none) { input, textarea, .inp input, .inp.sz input, .inp.txt input { font-size: 16px; } }
+.install { border-left: 4px solid var(--accent); }
 button { min-height: 44px; -webkit-tap-highlight-color: transparent; }
 button.small { min-height: 40px; }
 .qty button, .x, .addsz { min-height: 0; }
@@ -1257,11 +1259,26 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       return '<div class="mrow"><span>' + esc(p.name) + (p.addon ? '<em class="badge" style="font-style:normal">Add-on</em>' : "") + '</span><button class="small danger" data-act="rm-prod" data-id="' + p.id + '">Remove</button></div>';
     }).join("") : '<p class="none">No items yet.</p>') + '</div><form id="fProd" style="display:flex;flex-direction:column;gap:8px"><div class="row"><input type="text" id="newProd" placeholder="New item, e.g. Bread" autocomplete="off" aria-label="New item name"><button class="primary" type="submit">Add</button></div><label class="chk"><input type="checkbox" id="newAddon"> Put in Add-ons</label></form></section>';
     h += '<section class="card"><h2>Data</h2><p class="note">' + (backupOn ? "Your prices are saved on this phone and backed up to your account." : "Your prices are saved inside this app on your phone. Clearing the app's storage erases them.") + '</p><div><button class="danger" data-act="clear">Clear all prices</button></div>' + (S.budget ? '<p class="note" style="margin-top:12px">BudgetZ budget: ' + money(S.budget.total) + '</p><div><button class="danger" data-act="clearbudget">Remove BudgetZ budget</button></div>' : "") + '</section>';
+    h += installHtml();
     h += '<section class="card"><h2>About and updates</h2>' + aboutHtml() + '</section>';
     $("#v-manage").innerHTML = h;
   }
   /* ---------- app version and updates ---------- */
-  var BZ_VERSION = "1.4";
+  var BZ_VERSION = "1.5";
+  var IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
+  var PWA = !window.BasketBridge && ("serviceWorker" in navigator) && location.protocol === "https:";
+  var web = { st: "idle", latest: "" };
+  function webUpdate() {
+    web = { st: "checking", latest: "" }; if (tab === "manage") renderManage();
+    fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (v) {
+      web = v && v.name && v.name !== BZ_VERSION ? { st: "ready", latest: v.name } : { st: "none", latest: "" };
+    }).catch(function () { web = { st: "error", latest: "" }; }).then(function () { if (tab === "manage") renderManage(); });
+  }
+  function installHtml() {
+    if (window.BasketBridge || STANDALONE) return "";
+    return '<section class="card install"><h2>Install on your phone</h2><p class="note">' + (IOS ? "In Safari, tap the Share button, then <b>Add to Home Screen</b>. Open BasketZ from that icon from then on. The installed app keeps its own saved prices, separate from the browser, so do this before you enter prices." : "Use your browser menu and choose Install or Add to Home Screen.") + "</p></section>";
+  }
   var upd = { st: "idle", info: null, msg: "", silent: false }, appInfo = null;
   var HAS_UPD = !!(window.BasketBridge && window.BasketBridge.checkUpdate);
   function getAppInfo() {
@@ -1270,7 +1287,15 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
   function hasPreBackup() { try { return !!localStorage.getItem("basketz.prebackup"); } catch (e) { return false; } }
   function aboutHtml() {
-    if (!window.BasketBridge) return '<p class="note">BasketZ web version ' + esc(BZ_VERSION) + '. The Android app can update itself from inside the app.</p>';
+    if (!window.BasketBridge) {
+      if (!PWA) return '<p class="note">BasketZ web version ' + esc(BZ_VERSION) + '. The Android app can update itself from inside the app.</p>';
+      var w = '<p style="margin:0"><b>BasketZ ' + esc(BZ_VERSION) + '</b></p>';
+      if (web.st === "checking") w += '<p class="note">Checking…</p>';
+      else if (web.st === "none") w += '<p class="note">You have the newest version.</p>';
+      else if (web.st === "error") w += '<p class="hint" role="alert">Could not check. Are you online?</p>';
+      else if (web.st === "ready") w += '<p class="note"><b>Version ' + esc(web.latest) + ' is available.</b> Your prices are kept.</p>';
+      return w + '<div class="row">' + (web.st === "ready" ? '<button class="primary" type="button" data-upd="webapply">Update to ' + esc(web.latest) + "</button>" : '<button class="primary" type="button" data-upd="webcheck">Check for updates</button>') + "</div>";
+    }
     if (!HAS_UPD) return '<p class="note">BasketZ ' + esc(BZ_VERSION) + '. This older app cannot update itself. Install the newest APK once and updates will arrive inside the app from then on.</p>';
     var inf = getAppInfo(), h = '<p style="margin:0"><b>BasketZ ' + esc(inf.content || BZ_VERSION) + '</b><br><span class="note">App ' + esc(inf.app || "?") + (inf.downloaded ? " · showing an update downloaded after install" : "") + '</span></p>';
     if (upd.st === "checking") h += '<p class="note">Checking…</p>';
@@ -1311,6 +1336,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     var b = e.target.closest("button[data-upd]"); if (!b) return;
     var a = b.dataset.upd;
     if (a === "check") checkUpdate(false);
+    if (a === "webcheck") webUpdate();
+    if (a === "webapply") {
+      var done = function () { location.reload(); };
+      try { navigator.serviceWorker.getRegistration().then(function (r) { return r ? r.update() : null; }).then(function () { return caches.keys(); }).then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }).then(done, done); } catch (er) { done(); }
+    }
     if (a === "apply") {
       try { localStorage.setItem("basketz.prebackup", JSON.stringify({ t: Date.now(), from: BZ_VERSION, data: localStorage.getItem(KEY) })); } catch (er) {}
       upd.st = "busy"; renderManage(); window.BasketBridge.applyUpdate();
@@ -1379,6 +1409,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   }
   renderAll();
   startSync();
+  if (PWA) { try { navigator.serviceWorker.register("sw.js").catch(function () {}); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {} }
   if (HAS_UPD) { try { var lc = +localStorage.getItem("basketz.lastcheck") || 0; if (Date.now() - lc > 864e5) setTimeout(function () { checkUpdate(true); }, 2500); } catch (e) {} }
 })();
 </script>
